@@ -4,6 +4,8 @@ Le plus récent en haut.
 
 | Date | Étape | Travail réalisé | Problème rencontré | Solution ou décision | PR |
 | --- | --- | --- | --- | --- | --- |
+| 30/11/2026 | Hygiène | Plage de `uv_build` élargie à `>=0.10.7,<0.14` ; suppression automatique des branches après fusion | La CI avertissait que son uv (0.13.10) sortait de la plage `<0.11.0` ; `--delete-branch --auto` n'avait pas supprimé la branche de la #8 | La plage de la documentation (`>=0.13.10,<0.14`) faisait échouer `uv build` avec uv 0.10.7 en local. Plage élargie, vérifiée avec uv 0.10.7 et 0.13.10 ; réglage `delete_branch_on_merge` | #10 |
+| 30/11/2026 | B. Décision | Limite de taille des envois | La limite vérifiée dans la route n'intervient qu'après réception de tout le formulaire | La limite en amont sera appliquée par Caddy à l'étape J (non en place d'ici là) | #10 |
 | 30/11/2026 | B1. Détecteur | `build_detector()` utilisé par la CLI et l'API, paramètres `DetectorSettings`, référence des 10 événements versionnée ; sortie de la CLI identique à celle d'avant la modification | Le détecteur était construit à deux endroits ; `Settings` exige les secrets de l'API, inutiles à la CLI | `DetectorSettings` sans secret, dont hérite `Settings`. `--weights` prime sur `TA_MODEL_WEIGHTS` | #9 |
 | 30/11/2026 | CI | `actions/checkout` v4 → v7, `setup-uv` v5 → v10.4.0 ; fusion automatique activée sur le dépôt | Actions visant Node 20, déprécié | `setup-uv` épinglé à une version complète : plus de tag majeur depuis la v8 | #8 |
 | 30/11/2026 | A. Hygiène | Journal, registre des expériences, liste des captures, ADR 0001 | `docs/` ne contenait aucun fichier versionné | Documentation tenue dans le dépôt | #7 |
