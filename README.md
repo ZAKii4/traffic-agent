@@ -21,7 +21,7 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 
 ## Qualité
 
-`make lint` (ruff) et `make test` (pytest, 19 tests) tournent à chaque pull request.
+`make lint` (ruff) et `make test` (pytest, 28 tests) tournent à chaque pull request.
 
 ## Auteurs
 
