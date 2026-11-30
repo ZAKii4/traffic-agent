@@ -1,0 +1,10 @@
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 1, "class_name": "car", "direction": "in", "video_time_s": 1.2}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 2, "class_name": "truck", "direction": "in", "video_time_s": 1.36}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 3, "class_name": "car", "direction": "in", "video_time_s": 1.56}
+{"camera_id": "demo-autoroute", "line_id": "s_eloigne", "track_id": 0, "class_name": "car", "direction": "out", "video_time_s": 2.92}
+{"camera_id": "demo-autoroute", "line_id": "s_eloigne", "track_id": 4, "class_name": "car", "direction": "out", "video_time_s": 5.52}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 5, "class_name": "car", "direction": "in", "video_time_s": 9.32}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 7, "class_name": "car", "direction": "in", "video_time_s": 14.84}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 6, "class_name": "truck", "direction": "in", "video_time_s": 17.84}
+{"camera_id": "demo-autoroute", "line_id": "s_eloigne", "track_id": 8, "class_name": "car", "direction": "out", "video_time_s": 18.72}
+{"camera_id": "demo-autoroute", "line_id": "vers_camera", "track_id": 9, "class_name": "car", "direction": "in", "video_time_s": 20.36}

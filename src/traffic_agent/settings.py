@@ -6,14 +6,24 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class DetectorSettings(BaseSettings):
+    """Paramètres du détecteur seul : utilisables en CLI, sans les secrets de l'API."""
+
     model_config = SettingsConfigDict(env_prefix="TA_", env_file=".env", extra="ignore")
+
+    model_weights: str = "yolo26n.pt"
+    model_imgsz: int = Field(default=1280, ge=32)
+    model_conf: float = Field(default=0.25, ge=0, le=1)
+    device: str | None = None  # None : choix automatique (cuda, puis mps, puis cpu)
+
+
+class Settings(DetectorSettings):
+    """Paramètres de l'API."""
 
     jwt_secret: SecretStr
     jwt_expire_minutes: int = Field(default=30, ge=1)
     api_username: str = "admin"
     api_password: SecretStr
-    model_weights: str = "yolo26n.pt"
     load_model: bool = True
     max_image_mb: float = Field(default=5, gt=0)
     vehicle_classes: list[int] = Field(default_factory=lambda: [1, 2, 3, 5, 7])

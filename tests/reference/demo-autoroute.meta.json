@@ -1,0 +1,12 @@
+{
+  "video": "vehicles.mp4",
+  "video_sha256": "ac81100d9310bd4e9c02bc0b13b6492781d009742ced347766b2601be3c44ad4",
+  "camera_id": "demo-autoroute",
+  "model_weights": "yolo26n.pt",
+  "model_weights_sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+  "model_imgsz": 1280,
+  "model_conf": 0.25,
+  "device": "mps",
+  "generated_on": "2026-11-30",
+  "versions": {"ultralytics": "8.4.215", "supervision": "0.31.7", "trackers": "2.7.0", "torch": "2.15.0"}
+}
