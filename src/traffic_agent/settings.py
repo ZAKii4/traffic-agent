@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from limits import parse_many
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,6 +25,7 @@ class Settings(DetectorSettings):
     jwt_expire_minutes: int = Field(default=30, ge=1)
     api_username: str = "admin"
     api_password: SecretStr
+    login_rate_limit: str = "5/minute"  # par adresse IP, ex. « 5/minute;50/hour »
     load_model: bool = True
     max_image_mb: float = Field(default=5, gt=0)
     vehicle_classes: list[int] = Field(default_factory=lambda: [1, 2, 3, 5, 7])
@@ -33,6 +35,15 @@ class Settings(DetectorSettings):
     def secret_assez_long(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value()) < 32:
             raise ValueError("TA_JWT_SECRET doit faire au moins 32 caractères")
+        return value
+
+    @field_validator("login_rate_limit")
+    @classmethod
+    def limite_lisible(cls, value: str) -> str:
+        try:
+            parse_many(value)
+        except ValueError as exc:
+            raise ValueError(f"TA_LOGIN_RATE_LIMIT illisible : « {value} »") from exc
         return value
 
 

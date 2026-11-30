@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
 from traffic_agent.api.deps import DetectorDep, SettingsDep, UserDep
+from traffic_agent.api.errors import problem_responses
 from traffic_agent.api.schemas import CountResponse, Detection
 
 router = APIRouter(prefix="/api/v1/count", tags=["comptage"])
@@ -17,10 +18,13 @@ ALLOWED_TYPES = {"image/jpeg", "image/png"}
     "/image",
     response_model=CountResponse,
     summary="Compter les véhicules sur une image",
-    responses={401: {"description": "Non authentifié"}, 413: {}, 415: {}, 422: {}},
+    responses=problem_responses(401, 413, 415, 422, 503),
 )
 async def count_image(
-    file: UploadFile, detector: DetectorDep, settings: SettingsDep, user: UserDep
+    user: UserDep,  # en premier : un anonyme reçoit 401 avant toute autre vérification
+    file: UploadFile,
+    detector: DetectorDep,
+    settings: SettingsDep,
 ) -> CountResponse:
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Formats acceptés : JPEG, PNG")
