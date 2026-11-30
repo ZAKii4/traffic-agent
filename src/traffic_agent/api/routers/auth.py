@@ -19,9 +19,7 @@ def _password_hash(password: str) -> bytes:
 @router.post("/token", response_model=Token, summary="Obtenir un jeton d'accès")
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], settings: SettingsDep) -> Token:
     expected_hash = _password_hash(settings.api_password.get_secret_value())
-    if form.username != settings.api_username or not verify_password(
-        form.password, expected_hash
-    ):
+    if form.username != settings.api_username or not verify_password(form.password, expected_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Identifiants incorrects")
     token = create_access_token(
         form.username, settings.jwt_secret.get_secret_value(), settings.jwt_expire_minutes
