@@ -1,0 +1,45 @@
+# Registre des expériences
+
+Vidéo : `vehicles.mp4` (supervision, autoroute à deux chaussées, 3840×2160, 25 fps, 21,5 s,
+538 images). Non versionnée.
+
+La vérité terrain dépend de la position des lignes : les effectifs de référence diffèrent donc
+d'une expérience à l'autre. L'erreur porte sur le nombre de véhicules comptés. Aucune de ces
+expériences n'a encore de suivi MLflow (prévu à l'étape G).
+
+## Comptage
+
+Objectif : trouver une configuration de lignes et un critère de franchissement fiables.
+Les positions sont exprimées en pourcentage de la hauteur de l'image. Les paramètres qui ne
+figurent pas dans le tableau n'ont pas été consignés pour les expériences 1 à 4.
+
+| Exp. | Configuration | Compté / réel | Erreur | Interprétation |
+| --- | --- | --- | --- | --- |
+| 1 | Ligne unique à 60 %, déclenchement sur les 4 coins de la boîte | 7 / 10 | ~30 % | Configuration de départ |
+| 2 | Deux lignes à 45 %, suivis `-1` filtrés, imgsz 1280 | 6 / 7 | ~14 % | Plusieurs paramètres décrits à la fois : effet de chacun non isolé |
+| 3 | Gauche à 58 %, 4 coins | 7 / 8 | ~12 % | Camion large manqué : critère biaisé contre les véhicules larges |
+| 4 | Gauche à 58 %, point bas-centre, configuration unique | 8 / 8 | 0 % | Le point bas-centre récupère le véhicule manqué |
+| 5 | Gauche à 75 %, droite à 45 %, point bas-centre | 10 / 10 | 0 % | Configuration retenue |
+
+## Référence de non-régression (expérience 5)
+
+- Commande : `uv run traffic-agent count --video vehicles.mp4 --camera demo-autoroute`
+- Configuration : `configs/cameras.yaml` (`stride` 1, classes `[1, 2, 3, 5, 7]`),
+  `yolo26n.pt`, imgsz 1280, confiance 0,25, périphérique choisi par `best_device()`.
+- Vérité terrain : 7 véhicules vers la caméra (dont 2 camions), 3 qui s'éloignent.
+
+Rejouée le 30/11/2026 sur le MacBook Air M4 (commit `fb7e13d` ; ultralytics 8.4.215,
+supervision 0.31.7, trackers 2.7.0, torch 2.15.0) : **10 / 10**.
+
+| Ligne | Sens | Classe | Nombre |
+| --- | --- | --- | --- |
+| `vers_camera` | `in` | `car` | 5 |
+| `vers_camera` | `in` | `truck` | 2 |
+| `s_eloigne` | `out` | `car` | 3 |
+
+## Limites
+
+- Les lignes ont été ajustées sur la vidéo qui sert à mesurer l'erreur. Le 10 / 10 est une
+  référence de non-régression, **pas une estimation de la précision** sur une autre vidéo.
+- Une seule vidéo courte, 10 franchissements : ni nuit, ni pluie, ni trafic marocain.
+- La référence n'est pas encore automatisée (test `slow` à écrire).
