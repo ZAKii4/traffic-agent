@@ -22,9 +22,7 @@ def get_detector(request: Request) -> DetectorLike:
     return detector
 
 
-def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)], settings: SettingsDep
-) -> str:
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], settings: SettingsDep) -> str:
     try:
         return decode_access_token(token, settings.jwt_secret.get_secret_value())
     except jwt.InvalidTokenError as exc:
