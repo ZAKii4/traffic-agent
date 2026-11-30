@@ -9,3 +9,9 @@
 
 ## API existante
 - [ ] Swagger (`/docs`)
+
+## Étape B : API et persistance
+- [ ] Réponse d'erreur RFC 9457 avec `X-Request-ID`
+- [ ] Réponse 429 avec `Retry-After` après 5 connexions ratées
+- [ ] Journaux JSON du serveur
+- [ ] Swagger : erreurs documentées de la route de connexion

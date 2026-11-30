@@ -5,13 +5,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from traffic_agent.api.errors import register_error_handlers
+from traffic_agent.api.middleware import RequestContextMiddleware
+from traffic_agent.api.rate_limit import limiter
 from traffic_agent.api.routers import auth, count
 from traffic_agent.api.schemas import Health
+from traffic_agent.logs import configure_logging
 from traffic_agent.settings import get_settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    configure_logging()
     settings = get_settings()
     app.state.detector = None
     if settings.load_model:
@@ -27,6 +32,9 @@ app = FastAPI(
     description="Comptage de véhicules par vision : détection, suivi et comptage par classe.",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_middleware(RequestContextMiddleware)
+register_error_handlers(app)
 app.include_router(auth.router)
 app.include_router(count.router)
 
