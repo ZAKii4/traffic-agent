@@ -4,6 +4,7 @@ Le plus récent en haut.
 
 | Date | Étape | Travail réalisé | Problème rencontré | Solution ou décision | PR |
 | --- | --- | --- | --- | --- | --- |
+| 30/11/2026 | CI | `actions/checkout` v4 → v7, `setup-uv` v5 → v10.4.0 ; fusion automatique activée sur le dépôt | Actions visant Node 20, déprécié | `setup-uv` épinglé à une version complète : plus de tag majeur depuis la v8 | #8 |
 | 30/11/2026 | A. Hygiène | Journal, registre des expériences, liste des captures, ADR 0001 | `docs/` ne contenait aucun fichier versionné | Documentation tenue dans le dépôt | #7 |
 | 30/11/2026 | A. Hygiène | Protection de `main` : check `quality` obligatoire, branche à jour exigée, règle appliquée aux administrateurs | Aucune protection ni ruleset sur `main` | `enforce_admins: true`, pour que les administrateurs ne puissent pas contourner la CI | réglage GitHub |
 | 30/11/2026 | A. Hygiène | Formatage de `api/deps.py` et `api/routers/auth.py`, CI de nouveau verte sur `main` | CI de `main` en échec depuis le 18/11 sur `ruff format --check` (tests non exécutés) | `ruff format`, sans changement de comportement | #6 |
