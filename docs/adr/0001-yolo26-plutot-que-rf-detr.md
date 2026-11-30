@@ -29,10 +29,11 @@ la variante et la version qui seraient retenues).
 - **Licence :** YOLO26 est sous AGPL-3.0. Un usage commercial demanderait une licence
   Ultralytics ou un changement de détecteur.
 - **Isolation :** le pipeline ne dépend que du contrat `DetectorLike` (`names` et `detect()`).
-  La logique d'inférence est dans `vision/detector.py`.
-- **Points à contrôler en cas de changement :** les endroits qui instancient `YoloDetector` ou
-  nomment les poids, et les identifiants de classes de `configs/cameras.yaml`
-  (`[1, 2, 3, 5, 7]`), qui dépendent de la table de classes du modèle. La référence 10 / 10 doit
-  être rejouée.
+  La logique d'inférence est dans `vision/detector.py`, et `build_detector()` est l'unique point
+  de construction du détecteur pour la CLI et l'API (étape B1).
+- **Points à contrôler en cas de changement :** le nom des poids par défaut (`settings.py`,
+  `TA_MODEL_WEIGHTS`) et les identifiants de classes, dans `configs/cameras.yaml` et
+  `vehicle_classes` (`[1, 2, 3, 5, 7]`), qui dépendent de la table de classes du modèle. La
+  référence 10 / 10 doit être rejouée.
 - **À faire (étape G) :** mesurer vitesse et erreur de comptage sur CPU et MPS. Une comparaison
   avec RF-DETR serait nécessaire pour étayer ce choix par des chiffres.

@@ -15,9 +15,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.detector = None
     if settings.load_model:
-        from traffic_agent.vision.detector import YoloDetector
+        from traffic_agent.vision.detector import build_detector
 
-        app.state.detector = YoloDetector(weights=settings.model_weights)
+        app.state.detector = build_detector(settings)
     yield
 
 

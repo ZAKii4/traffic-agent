@@ -4,6 +4,7 @@ Le plus récent en haut.
 
 | Date | Étape | Travail réalisé | Problème rencontré | Solution ou décision | PR |
 | --- | --- | --- | --- | --- | --- |
+| 30/11/2026 | B1. Détecteur | `build_detector()` utilisé par la CLI et l'API, paramètres `DetectorSettings`, référence des 10 événements versionnée ; sortie de la CLI identique à celle d'avant la modification | Le détecteur était construit à deux endroits ; `Settings` exige les secrets de l'API, inutiles à la CLI | `DetectorSettings` sans secret, dont hérite `Settings`. `--weights` prime sur `TA_MODEL_WEIGHTS` | #9 |
 | 30/11/2026 | CI | `actions/checkout` v4 → v7, `setup-uv` v5 → v10.4.0 ; fusion automatique activée sur le dépôt | Actions visant Node 20, déprécié | `setup-uv` épinglé à une version complète : plus de tag majeur depuis la v8 | #8 |
 | 30/11/2026 | A. Hygiène | Journal, registre des expériences, liste des captures, ADR 0001 | `docs/` ne contenait aucun fichier versionné | Documentation tenue dans le dépôt | #7 |
 | 30/11/2026 | A. Hygiène | Protection de `main` : check `quality` obligatoire, branche à jour exigée, règle appliquée aux administrateurs | Aucune protection ni ruleset sur `main` | `enforce_admins: true`, pour que les administrateurs ne puissent pas contourner la CI | réglage GitHub |

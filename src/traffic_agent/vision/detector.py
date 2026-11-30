@@ -5,6 +5,8 @@ from typing import Protocol
 import numpy as np
 import supervision as sv
 
+from traffic_agent.settings import DetectorSettings
+
 
 class DetectorLike(Protocol):
     """Ce que le pipeline attend d'un détecteur (remplaçable, ou simulé en test)."""
@@ -25,13 +27,7 @@ def best_device() -> str:
 
 
 class YoloDetector:
-    def __init__(
-        self,
-        weights: str = "yolo26n.pt",
-        imgsz: int = 1280,
-        conf: float = 0.25,
-        device: str | None = None,
-    ) -> None:
+    def __init__(self, weights: str, imgsz: int, conf: float, device: str | None = None) -> None:
         from ultralytics import YOLO
 
         self.model = YOLO(weights)
@@ -45,3 +41,13 @@ class YoloDetector:
             frame, imgsz=self.imgsz, conf=self.conf, device=self.device, verbose=False
         )[0]
         return sv.Detections.from_ultralytics(result)
+
+
+def build_detector(settings: DetectorSettings) -> DetectorLike:
+    """Unique point de construction du détecteur (CLI et API)."""
+    return YoloDetector(
+        weights=settings.model_weights,
+        imgsz=settings.model_imgsz,
+        conf=settings.model_conf,
+        device=settings.device,
+    )

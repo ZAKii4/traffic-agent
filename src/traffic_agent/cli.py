@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from traffic_agent.config import load_config
+from traffic_agent.settings import DetectorSettings
 
 app = typer.Typer(help="Agent de surveillance routière : comptage de véhicules.")
 
@@ -26,14 +27,20 @@ def count(
     out: Annotated[Path, typer.Option(help="Un événement JSON par ligne")] = Path(
         "runs/events.jsonl"
     ),
-    weights: Annotated[str, typer.Option(help="Poids du modèle de détection")] = "yolo26n.pt",
+    weights: Annotated[
+        str | None,
+        typer.Option(help="Poids du modèle de détection (prioritaire sur TA_MODEL_WEIGHTS)"),
+    ] = None,
 ) -> None:
     """Compte les véhicules qui franchissent les lignes de la caméra choisie."""
-    from traffic_agent.vision.detector import YoloDetector
+    from traffic_agent.vision.detector import build_detector
     from traffic_agent.vision.pipeline import count_video
 
     camera_config = load_config(config).camera(camera)
-    detector = YoloDetector(weights=weights)
+    settings = DetectorSettings()
+    if weights is not None:
+        settings = settings.model_copy(update={"model_weights": weights})
+    detector = build_detector(settings)
     out.parent.mkdir(parents=True, exist_ok=True)
     totals: Counter[tuple[str, str, str]] = Counter()
     with out.open("w", encoding="utf-8") as f:

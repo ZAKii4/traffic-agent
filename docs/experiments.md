@@ -37,6 +37,21 @@ supervision 0.31.7, trackers 2.7.0, torch 2.15.0) : **10 / 10**.
 | `vers_camera` | `in` | `truck` | 2 |
 | `s_eloigne` | `out` | `car` | 3 |
 
+Les 10 événements complets sont versionnés dans `tests/reference/demo-autoroute.jsonl`, avec les
+empreintes de la vidéo et des poids dans `demo-autoroute.meta.json`.
+
+## À faire à l'étape G
+
+### Fréquence d'images de ByteTrack (30 ou 25)
+
+- **Constat :** le pipeline crée `ByteTrackTracker()` sans paramètre. Sa valeur par défaut est
+  `frame_rate=30.0`, alors que la vidéo de démo est à 25 images/s.
+- **Objectif :** mesurer l'effet de la fréquence réelle de la vidéo (divisée par `stride`) sur
+  les identifiants de suivi et sur le comptage.
+- **Protocole :** même vidéo, mêmes lignes, même modèle ; seul `frame_rate` change (30 puis 25).
+  Comparer les événements à la référence, avec suivi dans MLflow.
+- **Statut :** non mesuré. Aucun réglage du suivi n'est modifié à l'étape B.
+
 ## Limites
 
 - Les lignes ont été ajustées sur la vidéo qui sert à mesurer l'erreur. Le 10 / 10 est une
