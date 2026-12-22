@@ -11,6 +11,7 @@ from traffic_agent.api.rate_limit import limiter
 from traffic_agent.api.routers import auth, count, events, videos
 from traffic_agent.api.schemas import Health
 from traffic_agent.logs import configure_logging
+from traffic_agent.services.queue import ArqJobQueue
 from traffic_agent.settings import get_settings
 from traffic_agent.storage.db import build_engine, build_session_factory
 
@@ -27,7 +28,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Le moteur ne se connecte qu'à la première requête : l'API démarre même base arrêtée.
     engine = build_engine(settings.database_url)
     app.state.session_factory = build_session_factory(engine)
+    app.state.job_queue = ArqJobQueue(settings.redis_url)
     yield
+    await app.state.job_queue.close()
     engine.dispose()
 
 

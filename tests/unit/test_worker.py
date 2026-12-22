@@ -2,13 +2,8 @@
 
 from pydantic import SecretStr
 
-from traffic_agent.worker import (
-    PROCESS_VIDEO_JOB,
-    WorkerSettings,
-    deserialize,
-    redis_settings,
-    serialize,
-)
+from traffic_agent.services.queue import PROCESS_VIDEO_JOB, deserialize, redis_settings, serialize
+from traffic_agent.worker import WorkerSettings
 
 
 def test_messages_en_json_aller_retour() -> None:

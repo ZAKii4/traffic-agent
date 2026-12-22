@@ -2,43 +2,30 @@
 
 Lancement : `make worker` (`uv run arq traffic_agent.worker.WorkerSettings`).
 Le modèle est chargé une seule fois, au démarrage ; un seul traitement à la fois.
-Les messages sont sérialisés en JSON (et non en pickle, le choix par défaut d'arq) : lire un
-pickle venu de Redis pourrait exécuter du code.
+Messages en JSON (voir services/queue.py).
 """
 
 import asyncio
-import json
 import uuid
 from pathlib import Path
 from typing import Any
 
 import structlog
 from arq import func
-from arq.connections import RedisSettings
-from pydantic import SecretStr
 
 from traffic_agent.config import load_config
 from traffic_agent.logs import configure_logging
 from traffic_agent.services.jobs import fail_interrupted_jobs, fail_job, process_job
+from traffic_agent.services.queue import (
+    PROCESS_VIDEO_JOB,
+    deserialize,
+    redis_settings,
+    serialize,
+)
 from traffic_agent.settings import WorkerConfig
 from traffic_agent.storage.db import build_engine, build_session_factory
 
-PROCESS_VIDEO_JOB = "process_video_job"
-
 log = structlog.get_logger(__name__)
-
-
-def serialize(message: dict[str, Any]) -> bytes:
-    return json.dumps(message).encode()
-
-
-def deserialize(data: bytes) -> dict[str, Any]:
-    message: dict[str, Any] = json.loads(data)
-    return message
-
-
-def redis_settings(url: SecretStr) -> RedisSettings:
-    return RedisSettings.from_dsn(url.get_secret_value())
 
 
 async def startup(ctx: dict[str, Any]) -> None:

@@ -1,10 +1,16 @@
-"""Envoi de vidéos et suivi des jobs par l'API, sur un vrai PostgreSQL (faux détecteur)."""
+"""Envoi de vidéos et suivi des jobs par l'API, sur un vrai PostgreSQL (faux détecteur).
+
+La file Redis est remplacée par une file qui exécute aussitôt la vraie tâche du worker : la
+réponse 202 arrive une fois le job terminé, ce qui rend les tests déterministes. Le passage par
+un vrai Redis et un vrai worker est vérifié dans test_queue_redis.py.
+"""
 
 import hashlib
 import shutil
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -13,14 +19,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from traffic_agent.api.deps import get_detector, get_session_factory
+from traffic_agent.api.deps import get_job_queue, get_session_factory
 from traffic_agent.api.main import app
 from traffic_agent.api.rate_limit import limiter
 from traffic_agent.config import CameraConfig
-from traffic_agent.settings import Settings, get_settings
+from traffic_agent.settings import Settings, WorkerConfig, get_settings
 from traffic_agent.storage.models import CrossingEvent, Job
 from traffic_agent.vision.detector import DetectorLike
 from traffic_agent.vision.pipeline import count_video
+from traffic_agent.worker import process_video_job
 
 pytestmark = pytest.mark.db
 
@@ -28,16 +35,49 @@ PASSWORD = "mot-de-passe-de-test"
 SECRET = "secret-de-test-suffisamment-long-pour-hs256"
 
 
+class InlineQueue:
+    """Exécute la tâche du worker dès la mise en file."""
+
+    def __init__(self, ctx: dict[str, Any]) -> None:
+        self.ctx = ctx
+
+    async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None:
+        await process_video_job(self.ctx, str(job_id), str(video_path), camera_id)
+
+
+class UnreachableQueue:
+    async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None:
+        raise ConnectionError("Redis injoignable")
+
+
+@pytest.fixture
+def cameras_file(tmp_path: Path, test_camera: CameraConfig) -> Path:
+    cameras = tmp_path / "cameras.yaml"
+    cameras.write_text(yaml.safe_dump({"cameras": [test_camera.model_dump()]}), encoding="utf-8")
+    return cameras
+
+
+@pytest.fixture
+def worker_ctx(
+    cameras_file: Path, session_factory: sessionmaker[Session], moving_car_detector: DetectorLike
+) -> dict[str, Any]:
+    """Contexte du worker (modifiable par un test, par exemple pour un détecteur en panne)."""
+    return {
+        "config": WorkerConfig(cameras_config=str(cameras_file)),
+        "session_factory": session_factory,
+        "detector": moving_car_detector,
+    }
+
+
 @pytest.fixture
 def api(
     tmp_path: Path,
+    cameras_file: Path,
     session_factory: sessionmaker[Session],
-    moving_car_detector: DetectorLike,
-    test_camera: CameraConfig,
+    worker_ctx: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
-    cameras = tmp_path / "cameras.yaml"
-    cameras.write_text(yaml.safe_dump({"cameras": [test_camera.model_dump()]}), encoding="utf-8")
+    cameras = cameras_file
     settings = Settings(
         jwt_secret=SECRET,
         api_password=PASSWORD,
@@ -48,7 +88,7 @@ def api(
         max_active_jobs=2,
     )
     app.dependency_overrides[get_settings] = lambda: settings
-    app.dependency_overrides[get_detector] = lambda: moving_car_detector
+    app.dependency_overrides[get_job_queue] = lambda: InlineQueue(worker_ctx)
     app.dependency_overrides[get_session_factory] = lambda: session_factory
     get_settings.cache_clear()
     limiter.reset()
@@ -90,7 +130,7 @@ def test_envoi_202_puis_job_termine_avec_les_passages(
     assert body["status"] == "pending"
     assert r.headers["location"] == body["status_url"] == f"/api/v1/jobs/{body['job_id']}"
 
-    # TestClient exécute la tâche de fond avant de rendre la main : le job est terminé.
+    # La file de test exécute le job avant de répondre : il est déjà terminé.
     job = api.get(body["status_url"]).json()
     assert job["status"] == "done"
     assert job["error"] is None
@@ -158,8 +198,9 @@ def test_echec_du_traitement_job_failed(
     api: TestClient,
     synthetic_video: Callable[..., Path],
     broken_detector: DetectorLike,
+    worker_ctx: dict[str, Any],
 ) -> None:
-    app.dependency_overrides[get_detector] = lambda: broken_detector
+    worker_ctx["detector"] = broken_detector
     job_id = upload(api, synthetic_video()).json()["job_id"]
     job = api.get(f"/api/v1/jobs/{job_id}").json()
     assert job["status"] == "failed"
@@ -201,3 +242,20 @@ def test_events_periode_signale_les_passages_sans_heure(
     assert r["total"] == 1
     assert r["excluded_without_time"] == 1
     assert r["items"][0]["occurred_at"].startswith("2026-12-22T07:00:01")
+
+
+def test_file_injoignable_503_job_failed_video_supprimee(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    session_factory: sessionmaker[Session],
+    tmp_path: Path,
+) -> None:
+    app.dependency_overrides[get_job_queue] = UnreachableQueue
+    r = upload(api, synthetic_video())
+    assert r.status_code == 503
+    assert r.headers["retry-after"] == "30"
+    assert "File de traitement indisponible" in r.json()["detail"]
+    with session_factory() as session:
+        job = session.scalars(select(Job)).one()
+        assert (job.status, job.error) == ("failed", "File de traitement indisponible")
+    assert list((tmp_path / "uploads").iterdir()) == []
