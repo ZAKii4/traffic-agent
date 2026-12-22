@@ -18,7 +18,20 @@ class DetectorSettings(BaseSettings):
     device: str | None = None  # None : choix automatique (cuda, puis mps, puis cpu)
 
 
-class Settings(DetectorSettings):
+class DatabaseSettings(BaseSettings):
+    """Connexion à PostgreSQL : utilisable par l'API, Alembic et les tests, sans secret d'API."""
+
+    model_config = SettingsConfigDict(env_prefix="TA_", env_file=".env", extra="ignore")
+
+    # Base de développement locale (conteneur Docker sur le port 5433, voir `make db-up`).
+    # SecretStr : l'URL contient le mot de passe, elle ne doit apparaître ni dans les journaux
+    # ni dans un affichage des paramètres.
+    database_url: SecretStr = SecretStr(
+        "postgresql+psycopg://traffic:traffic-test@127.0.0.1:5433/traffic"
+    )
+
+
+class Settings(DetectorSettings, DatabaseSettings):
     """Paramètres de l'API."""
 
     jwt_secret: SecretStr

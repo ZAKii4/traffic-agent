@@ -8,15 +8,18 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "bcrypt>=5.0.0",
     "fastapi>=0.165.0",
     "limits>=5.8.0",
     "numpy>=2.5.5",
+    "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.3",
     "pyjwt>=2.15.1",
     "python-multipart>=0.0.34",
     "pyyaml>=6.0.3",
     "slowapi>=0.1.10",
+    "sqlalchemy>=2.1.10",
     "structlog>=26.1.0",
     "supervision>=0.31.7",
     "torch>=2.15.0",
