@@ -5,7 +5,6 @@ la CLI et l'API produisent les mêmes passages pour la même vidéo.
 """
 
 import math
-import threading
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -25,10 +24,6 @@ ACTIVE_STATUSES = ("pending", "running")
 MAX_ERROR_CHARS = 2000
 
 log = structlog.get_logger(__name__)
-
-# Un seul traitement à la fois : le détecteur est partagé et n'est pas prévu pour plusieurs
-# threads. Un worker séparé (étape C) remplacera ce verrou.
-_processing_lock = threading.Lock()
 
 
 class QueueFull(Exception):
@@ -83,21 +78,44 @@ def process_job(
     session_factory: sessionmaker[Session],
     progress_every: int = 25,
 ) -> None:
-    """Traite la vidéo du job ; passe le job à `done` ou `failed`, puis supprime la vidéo."""
+    """Traite la vidéo du job ; passe le job à `done` ou `failed`, puis supprime la vidéo.
+
+    Appelé par le worker, un job à la fois (`max_jobs=1`) : le détecteur n'est pas partagé
+    entre plusieurs traitements simultanés.
+    """
     try:
-        with _processing_lock:
-            _run(job_id, video_path, camera, detector, session_factory, progress_every)
+        _run(job_id, video_path, camera, detector, session_factory, progress_every)
     except Exception as exc:
         log.exception("job_echoue", job_id=str(job_id))
-        with session_factory() as session:
-            job = session.get(Job, job_id)
-            if job is not None:
-                job.status = "failed"
-                job.error = f"{type(exc).__name__} : {exc}"[:MAX_ERROR_CHARS]
-                job.finished_at = datetime.now(UTC)
-                session.commit()
+        fail_job(session_factory, job_id, f"{type(exc).__name__} : {exc}")
     finally:
         video_path.unlink(missing_ok=True)
+
+
+def fail_job(session_factory: sessionmaker[Session], job_id: uuid.UUID, error: str) -> None:
+    """Passe le job à `failed` avec un message lisible par l'utilisateur."""
+    with session_factory() as session:
+        job = session.get(Job, job_id)
+        if job is not None:
+            job.status = "failed"
+            job.error = error[:MAX_ERROR_CHARS]
+            job.finished_at = datetime.now(UTC)
+            session.commit()
+
+
+def fail_interrupted_jobs(session_factory: sessionmaker[Session]) -> int:
+    """Au démarrage du worker : les jobs restés `running` ont été interrompus (arrêt brutal).
+
+    Suppose un seul worker : avec plusieurs workers, il faudrait savoir lequel traitait le job.
+    """
+    with session_factory() as session:
+        jobs = session.scalars(select(Job).where(Job.status == "running")).all()
+        for job in jobs:
+            job.status = "failed"
+            job.error = "Traitement interrompu (arrêt du worker). Renvoyez la vidéo."
+            job.finished_at = datetime.now(UTC)
+        session.commit()
+        return len(jobs)
 
 
 def _run(
