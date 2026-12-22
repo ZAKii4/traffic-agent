@@ -1,0 +1,177 @@
+"""Jobs de traitement vidéo : création, exécution en arrière-plan, résumé.
+
+Le traitement appelle `count_video`, exactement comme la commande `traffic-agent count` :
+la CLI et l'API produisent les mêmes passages pour la même vidéo.
+"""
+
+import math
+import threading
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import structlog
+import supervision as sv
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from traffic_agent.config import CameraConfig
+from traffic_agent.storage.models import CrossingEvent, Job
+from traffic_agent.vision.detector import DetectorLike
+from traffic_agent.vision.pipeline import count_video
+
+ACTIVE_STATUSES = ("pending", "running")
+MAX_ERROR_CHARS = 2000
+
+log = structlog.get_logger(__name__)
+
+# Un seul traitement à la fois : le détecteur est partagé et n'est pas prévu pour plusieurs
+# threads. Un worker séparé (étape C) remplacera ce verrou.
+_processing_lock = threading.Lock()
+
+
+class QueueFull(Exception):
+    """Trop de jobs en attente ou en cours."""
+
+
+@dataclass(frozen=True)
+class LineTotal:
+    line_id: str
+    direction: str
+    class_name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class JobSummary:
+    job: Job
+    totals: list[LineTotal]
+
+
+def create_job(
+    session: Session,
+    camera_id: str,
+    video_sha256: str,
+    recorded_at: datetime | None,
+    max_active: int,
+) -> Job:
+    """Crée un job `pending`, ou lève QueueFull si `max_active` jobs sont déjà actifs."""
+    active = session.scalar(
+        select(func.count()).select_from(Job).where(Job.status.in_(ACTIVE_STATUSES))
+    )
+    if (active or 0) >= max_active:
+        raise QueueFull
+    job = Job(camera_id=camera_id, video_sha256=video_sha256, recorded_at=recorded_at)
+    session.add(job)
+    session.commit()
+    return job
+
+
+def occurred_at(recorded_at: datetime | None, video_time_s: float) -> datetime | None:
+    """Heure réelle du passage, en UTC ; inconnue si l'heure d'enregistrement l'est."""
+    if recorded_at is None:
+        return None
+    return (recorded_at + timedelta(seconds=video_time_s)).astimezone(UTC)
+
+
+def process_job(
+    job_id: uuid.UUID,
+    video_path: Path,
+    camera: CameraConfig,
+    detector: DetectorLike,
+    session_factory: sessionmaker[Session],
+    progress_every: int = 25,
+) -> None:
+    """Traite la vidéo du job ; passe le job à `done` ou `failed`, puis supprime la vidéo."""
+    try:
+        with _processing_lock:
+            _run(job_id, video_path, camera, detector, session_factory, progress_every)
+    except Exception as exc:
+        log.exception("job_echoue", job_id=str(job_id))
+        with session_factory() as session:
+            job = session.get(Job, job_id)
+            if job is not None:
+                job.status = "failed"
+                job.error = f"{type(exc).__name__} : {exc}"[:MAX_ERROR_CHARS]
+                job.finished_at = datetime.now(UTC)
+                session.commit()
+    finally:
+        video_path.unlink(missing_ok=True)
+
+
+def _run(
+    job_id: uuid.UUID,
+    video_path: Path,
+    camera: CameraConfig,
+    detector: DetectorLike,
+    session_factory: sessionmaker[Session],
+    progress_every: int,
+) -> None:
+    info = sv.VideoInfo.from_video_path(str(video_path))
+    with session_factory() as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise LookupError(f"Job {job_id} introuvable")
+        job.status = "running"
+        job.started_at = datetime.now(UTC)
+        job.frames_total = math.ceil((info.total_frames or 0) / camera.stride)
+        recorded_at = job.recorded_at
+        session.commit()
+    log.info("job_demarre", job_id=str(job_id), frames_total=job.frames_total)
+
+    def save_progress(processed: int) -> None:
+        if processed % progress_every == 0:
+            with session_factory() as progress_session:
+                progress_job = progress_session.get(Job, job_id)
+                if progress_job is not None:
+                    progress_job.frames_processed = processed
+                    progress_session.commit()
+
+    processed = 0
+
+    def on_frame(n: int) -> None:
+        nonlocal processed
+        processed = n
+        save_progress(n)
+
+    events = [
+        CrossingEvent(
+            line_id=event.line_id,
+            direction=event.direction,
+            tracker_id=event.track_id,
+            class_name=event.class_name,
+            video_time_s=event.video_time_s,
+            occurred_at=occurred_at(recorded_at, event.video_time_s),
+        )
+        for event in count_video(str(video_path), camera, detector, on_frame=on_frame)
+    ]
+    with session_factory() as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            raise LookupError(f"Job {job_id} introuvable")
+        job.events.extend(events)
+        job.frames_processed = processed
+        job.status = "done"
+        job.finished_at = datetime.now(UTC)
+        session.commit()
+    log.info("job_termine", job_id=str(job_id), events=len(events))
+
+
+def get_job_summary(session: Session, job_id: uuid.UUID) -> JobSummary | None:
+    """Le job et ses totaux par ligne, sens et classe ; None s'il n'existe pas."""
+    job = session.get(Job, job_id)
+    if job is None:
+        return None
+    rows = session.execute(
+        select(
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+            func.count(),
+        )
+        .where(CrossingEvent.job_id == job_id)
+        .group_by(CrossingEvent.line_id, CrossingEvent.direction, CrossingEvent.class_name)
+        .order_by(CrossingEvent.line_id, CrossingEvent.direction, CrossingEvent.class_name)
+    ).all()
+    return JobSummary(job, [LineTotal(*row) for row in rows])

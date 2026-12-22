@@ -1,6 +1,6 @@
 """Relie détection, suivi et comptage, et produit un flux d'événements de franchissement."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 import supervision as sv
@@ -45,9 +45,25 @@ def count_frames(
 
 
 def count_video(
-    video_path: str, camera: CameraConfig, detector: DetectorLike
+    video_path: str,
+    camera: CameraConfig,
+    detector: DetectorLike,
+    on_frame: Callable[[int], None] | None = None,
 ) -> Iterator[CrossingEvent]:
-    """Compte les franchissements dans un fichier vidéo."""
+    """Compte les franchissements dans un fichier vidéo (même code pour la CLI et l'API).
+
+    `on_frame(n)` est appelé après chaque image traitée, n étant le nombre d'images traitées.
+    """
     info = sv.VideoInfo.from_video_path(video_path)
-    frames = sv.get_video_frames_generator(video_path, stride=camera.stride)
+    frames: Iterable[np.ndarray] = sv.get_video_frames_generator(video_path, stride=camera.stride)
+    if on_frame is not None:
+        frames = _report_progress(frames, on_frame)
     yield from count_frames(frames, info.fps, info.width, info.height, camera, detector)
+
+
+def _report_progress(
+    frames: Iterable[np.ndarray], on_frame: Callable[[int], None]
+) -> Iterator[np.ndarray]:
+    for processed, frame in enumerate(frames, start=1):
+        yield frame  # reprend ici quand l'image précédente a été traitée
+        on_frame(processed)

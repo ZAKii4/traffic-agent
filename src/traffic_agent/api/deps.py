@@ -1,10 +1,11 @@
-"""Dépendances injectées dans les routes : paramètres, détecteur, utilisateur authentifié."""
+"""Dépendances injectées dans les routes : paramètres, détecteur, base, utilisateur authentifié."""
 
 from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session, sessionmaker
 
 from traffic_agent.api.security import decode_access_token
 from traffic_agent.settings import Settings, get_settings
@@ -22,6 +23,12 @@ def get_detector(request: Request) -> DetectorLike:
     return detector
 
 
+def get_session_factory(request: Request) -> sessionmaker[Session]:
+    """Fabrique de sessions créée au démarrage ; les tâches de fond l'utilisent aussi."""
+    factory: sessionmaker[Session] = request.app.state.session_factory
+    return factory
+
+
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], settings: SettingsDep) -> str:
     try:
         return decode_access_token(token, settings.jwt_secret.get_secret_value())
@@ -35,3 +42,4 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], settings: Se
 
 DetectorDep = Annotated[DetectorLike, Depends(get_detector)]
 UserDep = Annotated[str, Depends(get_current_user)]
+SessionFactoryDep = Annotated[sessionmaker[Session], Depends(get_session_factory)]

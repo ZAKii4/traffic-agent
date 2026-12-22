@@ -1,5 +1,8 @@
 """Schémas d'entrée et de sortie de l'API (ils apparaissent dans la documentation Swagger)."""
 
+import uuid
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -38,3 +41,37 @@ class CountResponse(BaseModel):
 class Health(BaseModel):
     status: str
     model_loaded: bool
+
+
+class VideoAccepted(BaseModel):
+    job_id: uuid.UUID
+    status: str
+    status_url: str = Field(description="Route à interroger pour suivre le traitement")
+
+
+class JobProgress(BaseModel):
+    frames_processed: int
+    frames_total: int | None
+    percent: float | None
+
+
+class LineTotalOut(BaseModel):
+    line_id: str
+    direction: str = Field(description="« in » ou « out » (convention de la ligne)")
+    class_name: str
+    count: int
+
+
+class JobOut(BaseModel):
+    id: uuid.UUID
+    camera_id: str
+    status: str = Field(description="pending, running, done ou failed")
+    video_sha256: str
+    recorded_at: datetime | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    progress: JobProgress
+    error: str | None
+    total: int
+    totals: list[LineTotalOut]

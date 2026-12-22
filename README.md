@@ -22,6 +22,27 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 Ce 10 / 10 est une **référence de non-régression**, pas une mesure de précision : les lignes ont
 été placées sur cette même vidéo.
 
+## API
+
+```bash
+make db-up && make migrate
+uv run uvicorn traffic_agent.api.main:app   # documentation : http://127.0.0.1:8000/docs
+```
+
+| Route | Rôle |
+| --- | --- |
+| `POST /api/v1/auth/token` | Jeton JWT (30 min) |
+| `POST /api/v1/count/image` | Véhicules sur une image |
+| `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitement en arrière-plan |
+| `GET /api/v1/jobs/{id}` | Statut (`pending`, `running`, `done`, `failed`), progression, totaux par ligne, sens et classe |
+
+La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
+415 (format), 422 (caméra inconnue, vidéo illisible ou trop longue, date sans fuseau ou future),
+503 avec `Retry-After` si trop de vidéos sont en cours (`TA_MAX_ACTIVE_JOBS`).
+
+Essai réel (Mac M4, MPS) : la vidéo de démo envoyée par l'API donne les 10 mêmes passages que la
+CLI, en 13 s pour 538 images ; l'API répond pendant le traitement.
+
 ## Base de données
 
 PostgreSQL 16 (image `pgvector/pgvector:pg16`), SQLAlchemy 2 et migrations Alembic
@@ -52,9 +73,10 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 À chaque pull request, la CI lance `ruff` puis pytest avec un service PostgreSQL :
 
 - `make lint` : ruff (règles et formatage) ;
-- `make test` : 92 tests sans base, sans modèle ni réseau (les 11 tests de base sont sautés) ;
-- `make test-db` : les 103 tests, base comprise ; un test de base sauté est une erreur ;
-- `make test-slow` : 3 tests lents (vraie vidéo, vrais modèles de floutage), hors CI.
+- `make test` : 105 tests sans base, sans modèle ni réseau (les 24 tests de base sont sautés) ;
+- `make test-db` : les 129 tests, base comprise ; un test de base sauté est une erreur ;
+- `make test-slow` : 4 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
+  envoyée deux fois par l'API).
 
 ## Auteurs
 

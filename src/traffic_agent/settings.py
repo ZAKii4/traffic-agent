@@ -59,6 +59,12 @@ class Settings(DetectorSettings, DatabaseSettings):
     load_model: bool = True
     max_image_mb: float = Field(default=5, gt=0)
     vehicle_classes: list[int] = Field(default_factory=lambda: [1, 2, 3, 5, 7])
+    # Vidéos envoyées : stockées le temps du traitement, puis supprimées (succès ou échec).
+    cameras_config: str = "configs/cameras.yaml"
+    upload_dir: str = "data/uploads"
+    max_video_mb: float = Field(default=200, gt=0)
+    max_video_seconds: float = Field(default=600, gt=0)
+    max_active_jobs: int = Field(default=3, ge=1)  # jobs pending ou running ; au-delà : 503
 
     @field_validator("jwt_secret")
     @classmethod

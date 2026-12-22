@@ -54,9 +54,9 @@ models/plate.onnx:
 	@mkdir -p models && curl -fsSL -o $@.tmp $(PLATE_URL)
 	@echo "$(PLATE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
 
-# Tests lents : vraie lecture vidéo et vrais modèles (exclus de `make test`).
-test-slow:
-	uv run pytest -m slow --no-cov
+# Tests lents : vraie vidéo, vrais modèles, vraie base (exclus de `make test`).
+test-slow: db-up
+	TA_TEST_DATABASE_URL=$(TEST_DATABASE_URL) TA_REQUIRE_DB=1 uv run pytest -m slow --no-cov
 
 # Images floutées pour l'annotation. Les vidéos de test vont dans un dossier séparé :
 # elles ne doivent jamais servir à l'entraînement.
