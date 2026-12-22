@@ -33,3 +33,9 @@
 - [ ] Sortie de `make extract` (images et zones floutées par vidéo)
 - [ ] Extrait de `manifest.csv`
 - [ ] Sortie de `make test-slow` (3 tests)
+
+## Étape C : worker et file
+- [ ] Deux terminaux : `uvicorn` et `make worker` (journal « worker_pret »)
+- [ ] Envoi d'une vidéo (202 immédiat) puis progression lue pendant que le worker traite
+- [ ] Journal du worker après un arrêt brutal (`jobs_interrompus: 1`) et job `failed` avec son message
+- [ ] CI : services PostgreSQL et Redis, étape de tests verte
