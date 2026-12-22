@@ -23,6 +23,7 @@ from traffic_agent.services.jobs import (
     create_job,
     fail_job,
     get_job_summary,
+    job_video_path,
 )
 from traffic_agent.services.videos import InvalidVideo, VideoTooLarge, probe_video, save_upload
 
@@ -114,12 +115,15 @@ async def upload_video(
         stored.path.unlink(missing_ok=True)
         raise
 
+    video_path = job_video_path(Path(settings.upload_dir), job_id, suffix)
+    stored.path.rename(video_path)
+
     try:
-        await queue.enqueue(job_id, stored.path, camera.id)
+        await queue.enqueue(job_id, video_path, camera.id)
     except Exception as exc:  # Redis injoignable : le job ne sera jamais traité
         log.exception("mise_en_file_impossible", job_id=str(job_id))
         await run_in_threadpool(fail_job, sessions, job_id, "File de traitement indisponible")
-        stored.path.unlink(missing_ok=True)
+        video_path.unlink(missing_ok=True)
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "File de traitement indisponible. Réessayez plus tard.",

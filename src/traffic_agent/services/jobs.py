@@ -103,10 +103,12 @@ def fail_job(session_factory: sessionmaker[Session], job_id: uuid.UUID, error: s
             session.commit()
 
 
-def fail_interrupted_jobs(session_factory: sessionmaker[Session]) -> int:
+def fail_interrupted_jobs(session_factory: sessionmaker[Session], upload_dir: Path) -> int:
     """Au démarrage du worker : les jobs restés `running` ont été interrompus (arrêt brutal).
 
-    Suppose un seul worker : avec plusieurs workers, il faudrait savoir lequel traitait le job.
+    Ils passent à `failed` et leur vidéo (`<job_id>.<ext>`, voir job_video_path) est supprimée :
+    le processus arrêté n'a pas pu le faire. Suppose un seul worker : avec plusieurs workers,
+    il faudrait savoir lequel traitait le job.
     """
     with session_factory() as session:
         jobs = session.scalars(select(Job).where(Job.status == "running")).all()
@@ -114,8 +116,15 @@ def fail_interrupted_jobs(session_factory: sessionmaker[Session]) -> int:
             job.status = "failed"
             job.error = "Traitement interrompu (arrêt du worker). Renvoyez la vidéo."
             job.finished_at = datetime.now(UTC)
+            for video in upload_dir.glob(f"{job.id}.*"):
+                video.unlink(missing_ok=True)
         session.commit()
         return len(jobs)
+
+
+def job_video_path(upload_dir: Path, job_id: uuid.UUID, suffix: str) -> Path:
+    """Chemin de la vidéo d'un job : son nom permet de la retrouver si le worker s'arrête."""
+    return upload_dir / f"{job_id}{suffix}"
 
 
 def _run(

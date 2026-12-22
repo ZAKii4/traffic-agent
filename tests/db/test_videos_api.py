@@ -259,3 +259,24 @@ def test_file_injoignable_503_job_failed_video_supprimee(
         job = session.scalars(select(Job)).one()
         assert (job.status, job.error) == ("failed", "File de traitement indisponible")
     assert list((tmp_path / "uploads").iterdir()) == []
+
+
+class RecordingQueue:
+    def __init__(self) -> None:
+        self.calls: list[tuple[uuid.UUID, Path, str]] = []
+
+    async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None:
+        self.calls.append((job_id, video_path, camera_id))
+
+
+def test_la_video_en_file_porte_le_nom_du_job(
+    api: TestClient, synthetic_video: Callable[..., Path], tmp_path: Path
+) -> None:
+    """Le worker peut ainsi retrouver et supprimer la vidéo d'un job interrompu."""
+    queue = RecordingQueue()
+    app.dependency_overrides[get_job_queue] = lambda: queue
+    job_id = upload(api, synthetic_video()).json()["job_id"]
+    ((queued_id, path, camera_id),) = queue.calls
+    assert str(queued_id) == job_id and camera_id == "test-cam"
+    assert path == tmp_path / "uploads" / f"{job_id}.avi"
+    assert path.exists()

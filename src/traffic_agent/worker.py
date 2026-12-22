@@ -38,7 +38,9 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["engine"] = engine
     ctx["session_factory"] = build_session_factory(engine)
     ctx["detector"] = await asyncio.to_thread(build_detector, config)
-    interrupted = await asyncio.to_thread(fail_interrupted_jobs, ctx["session_factory"])
+    interrupted = await asyncio.to_thread(
+        fail_interrupted_jobs, ctx["session_factory"], Path(config.upload_dir)
+    )
     log.info("worker_pret", jobs_interrompus=interrupted)
 
 
