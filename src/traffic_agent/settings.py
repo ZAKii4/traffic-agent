@@ -31,6 +31,21 @@ class DatabaseSettings(BaseSettings):
     )
 
 
+class PrivacySettings(BaseSettings):
+    """Floutage des visages et des plaques (loi 09-08), appliqué avant toute écriture d'image."""
+
+    model_config = SettingsConfigDict(env_prefix="TA_", env_file=".env", extra="ignore")
+
+    face_weights: str = "models/face.onnx"  # YOLO11n visages (Apache-2.0), voir `make models`
+    plate_weights: str = "models/plate.onnx"  # YOLO11n plaques (AGPL-3.0), voir `make models`
+    privacy_imgsz: int = Field(default=640, ge=32)
+    face_conf: float = Field(default=0.25, ge=0, le=1)
+    plate_conf: float = Field(default=0.15, ge=0, le=1)
+    # Filet de sécurité : bas-centre flouté sur tout véhicule au moins aussi large (pixels).
+    plate_fallback_min_px: int = Field(default=80, ge=0)
+    box_padding: float = Field(default=0.15, ge=0)  # agrandissement des boîtes visages et plaques
+
+
 class Settings(DetectorSettings, DatabaseSettings):
     """Paramètres de l'API."""
 
