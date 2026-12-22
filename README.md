@@ -19,9 +19,26 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 | --- | --- | --- | --- |
 | Démo autoroute (21 s, 4K) | 10 | 10 | 0 % |
 
+Ce 10 / 10 est une **référence de non-régression**, pas une mesure de précision : les lignes ont
+été placées sur cette même vidéo.
+
+## Base de données
+
+PostgreSQL 16 (image `pgvector/pgvector:pg16`), SQLAlchemy 2 et migrations Alembic
+([ADR 0002](docs/adr/0002-postgresql-sqlalchemy-alembic.md)). Il faut Docker.
+
+```bash
+make db-up     # démarre PostgreSQL sur 127.0.0.1:5433
+make migrate   # applique les migrations (TA_DATABASE_URL)
+```
+
 ## Qualité
 
-`make lint` (ruff) et `make test` (pytest, 28 tests) tournent à chaque pull request.
+À chaque pull request, la CI lance `ruff` puis pytest avec un service PostgreSQL :
+
+- `make lint` : ruff (règles et formatage) ;
+- `make test` : 61 tests sans base, sans modèle ni réseau (les 11 tests de base sont sautés) ;
+- `make test-db` : les 72 tests, base comprise ; un test de base sauté est une erreur.
 
 ## Auteurs
 
