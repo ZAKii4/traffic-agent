@@ -12,6 +12,7 @@ from traffic_agent.api.routers import auth, count
 from traffic_agent.api.schemas import Health
 from traffic_agent.logs import configure_logging
 from traffic_agent.settings import get_settings
+from traffic_agent.storage.db import build_engine, build_session_factory
 
 
 @asynccontextmanager
@@ -23,7 +24,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         from traffic_agent.vision.detector import build_detector
 
         app.state.detector = build_detector(settings)
+    # Le moteur ne se connecte qu'à la première requête : l'API démarre même base arrêtée.
+    engine = build_engine(settings.database_url)
+    app.state.session_factory = build_session_factory(engine)
     yield
+    engine.dispose()
 
 
 app = FastAPI(
