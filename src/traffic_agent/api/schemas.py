@@ -75,3 +75,27 @@ class JobOut(BaseModel):
     error: str | None
     total: int
     totals: list[LineTotalOut]
+
+
+class EventOut(BaseModel):
+    id: int
+    job_id: uuid.UUID
+    camera_id: str
+    line_id: str
+    direction: str
+    tracker_id: int
+    class_name: str
+    video_time_s: float = Field(description="Secondes depuis le début de la vidéo")
+    occurred_at: datetime | None = Field(
+        description="Heure réelle (UTC) ; nulle si l'heure d'enregistrement est inconnue"
+    )
+
+
+class EventPageOut(BaseModel):
+    items: list[EventOut]
+    total: int = Field(description="Nombre de passages correspondant aux filtres")
+    limit: int
+    offset: int
+    excluded_without_time: int = Field(
+        description="Passages exclus par le filtre de période faute d'heure réelle connue"
+    )
