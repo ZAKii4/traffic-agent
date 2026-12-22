@@ -20,3 +20,10 @@
 - [ ] B3 : sortie de `make test-db` (72 tests, couverture de `storage/` à 100 %)
 - [ ] B3 : job CI avec le service PostgreSQL et l'étape « Tests (base comprise…) » verte
 - [ ] B3 : PR #12 fusionnée
+
+## Étape G : données
+- [ ] Planche `apercu.jpg` d'une vidéo de rue (visages et bas des véhicules floutés)
+- [ ] Planche `apercu.jpg` d'une vidéo de Lissasfa (nuit, dossier `data/frames_test`)
+- [ ] Sortie de `make extract` (images et zones floutées par vidéo)
+- [ ] Extrait de `manifest.csv`
+- [ ] Sortie de `make test-slow` (3 tests)

@@ -1,4 +1,4 @@
-.PHONY: install lint test db-up db-down test-db migrate
+.PHONY: install lint test db-up db-down test-db migrate models test-slow extract
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
 # installé avec Homebrew peut déjà occuper le 5432.
@@ -37,3 +37,29 @@ migrate:
 # Tous les tests, y compris ceux qui demandent PostgreSQL (aucun ne peut être sauté).
 test-db: db-up
 	TA_TEST_DATABASE_URL=$(TEST_DATABASE_URL) TA_REQUIRE_DB=1 uv run pytest
+
+# Poids du floutage (hors Git), vérifiés par leur empreinte SHA-256.
+FACE_URL := https://huggingface.co/AdamCodd/YOLOv11n-face-detection/resolve/main/model.onnx
+FACE_SHA256 := 2dfe14171f5b76a05f9bcf0dac7f94b7bff4416b1f29eff7c9ef5830f51c5719
+PLATE_URL := https://huggingface.co/morsetechlab/yolov11-license-plate-detection/resolve/main/license-plate-finetune-v1n.onnx
+PLATE_SHA256 := 693133a1db97a3ba1e90068986f80afb72c3fcddb681e57181a89a9a3dc351d6
+
+models: models/face.onnx models/plate.onnx
+
+models/face.onnx:
+	@mkdir -p models && curl -fsSL -o $@.tmp $(FACE_URL)
+	@echo "$(FACE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
+
+models/plate.onnx:
+	@mkdir -p models && curl -fsSL -o $@.tmp $(PLATE_URL)
+	@echo "$(PLATE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
+
+# Tests lents : vraie lecture vidéo et vrais modèles (exclus de `make test`).
+test-slow:
+	uv run pytest -m slow --no-cov
+
+# Images floutées pour l'annotation. Les vidéos de test vont dans un dossier séparé :
+# elles ne doivent jamais servir à l'entraînement.
+extract: models
+	uv run traffic-agent extract --input-dir data/raw_videos --output data/frames
+	uv run traffic-agent extract --input-dir data/test_maroc --output data/frames_test
