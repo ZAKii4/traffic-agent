@@ -165,3 +165,39 @@ def test_echec_du_traitement_job_failed(
     assert job["status"] == "failed"
     assert job["error"] == "RuntimeError : détecteur en panne"
     assert job["total"] == 0
+
+
+def test_events_deux_envois_identiques_comptes_une_fois_par_defaut(
+    api: TestClient, synthetic_video: Callable[..., Path]
+) -> None:
+    jobs = [upload(api, synthetic_video(f"v{i}.avi")).json()["job_id"] for i in range(2)]
+
+    par_defaut = api.get("/api/v1/events").json()
+    assert par_defaut["total"] == 1
+    assert par_defaut["items"][0]["job_id"] == jobs[1]  # le traitement le plus récent
+    assert api.get("/api/v1/events", params={"all_runs": "true"}).json()["total"] == 2
+    assert api.get("/api/v1/events", params={"job_id": jobs[0]}).json()["total"] == 1
+
+    item = par_defaut["items"][0]
+    assert {k: item[k] for k in ("camera_id", "line_id", "direction", "class_name")} == {
+        "camera_id": "test-cam",
+        "line_id": "milieu",
+        "direction": "in",
+        "class_name": "car",
+    }
+    assert item["occurred_at"] is None
+
+
+def test_events_periode_signale_les_passages_sans_heure(
+    api: TestClient, synthetic_video: Callable[..., Path]
+) -> None:
+    upload(api, synthetic_video("a.avi"), recorded_at="2026-12-22T08:00:00+01:00")
+    autre = synthetic_video("b.avi", frames=59)  # autre empreinte, heure inconnue
+    upload(api, autre)
+    r = api.get(
+        "/api/v1/events",
+        params={"start": "2026-12-22T07:00:00Z", "end": "2026-12-22T08:00:00Z"},
+    ).json()
+    assert r["total"] == 1
+    assert r["excluded_without_time"] == 1
+    assert r["items"][0]["occurred_at"].startswith("2026-12-22T07:00:01")

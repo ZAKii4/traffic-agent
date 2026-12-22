@@ -70,7 +70,7 @@ def reference() -> list[tuple[str, str, int, str, float]]:
     ]
 
 
-def test_deux_envois_de_la_demo_donnent_chacun_la_reference(
+def test_deux_envois_de_la_demo_reference_par_job_et_events_sans_doublon(
     api: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
     job_ids = []
@@ -100,3 +100,7 @@ def test_deux_envois_de_la_demo_donnent_chacun_la_reference(
             ]
             assert obtenus == reference()
         assert session.scalar(select(func.count()).select_from(CrossingEvent)) == 20
+
+    # Décision du 30/11 : la même vidéo envoyée deux fois n'est comptée qu'une fois par défaut.
+    assert api.get("/api/v1/events").json()["total"] == 10
+    assert api.get("/api/v1/events", params={"all_runs": "true"}).json()["total"] == 20
