@@ -20,6 +20,10 @@
 - [ ] B3 : sortie de `make test-db` (72 tests, couverture de `storage/` à 100 %)
 - [ ] B3 : job CI avec le service PostgreSQL et l'étape « Tests (base comprise…) » verte
 - [ ] B3 : PR #12 fusionnée
+- [ ] B4 : Swagger, routes `/api/v1/videos` et `/api/v1/jobs/{id}` avec leurs erreurs
+- [ ] B4 : réponse 202 avec en-tête `Location`, puis `GET /jobs/{id}` en cours (`running`, pourcentage) et terminé (`done`, 10 passages)
+- [ ] B4 : réponse 503 avec `Retry-After` quand la file est pleine
+- [ ] B4 : sortie de `make test-slow` (référence 10/10 par l'API, deux envois)
 
 ## Étape G : données
 - [ ] Planche `apercu.jpg` d'une vidéo de rue (visages et bas des véhicules floutés)
