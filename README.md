@@ -32,13 +32,29 @@ make db-up     # démarre PostgreSQL sur 127.0.0.1:5433
 make migrate   # applique les migrations (TA_DATABASE_URL)
 ```
 
+## Images floutées pour l'annotation
+
+Les visages et les plaques sont floutés avant qu'une image soit écrite (loi 09-08) :
+modèles YOLO de visages et de plaques, plus un filet de sécurité sur le bas des véhicules
+proches ([ADR 0003](docs/adr/0003-floutage-yolo-et-filet-de-securite.md)).
+
+```bash
+make models    # télécharge les poids de floutage (ONNX) et vérifie leur empreinte
+uv run traffic-agent extract --input-dir data/raw_videos --output data/frames --every 2
+```
+
+Chaque vidéo donne un dossier avec ses images, un `manifest.csv` (zones floutées par image) et
+une planche `apercu.jpg` pour contrôler le floutage à l'œil. Les vidéos de test vont dans un
+autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînement.
+
 ## Qualité
 
 À chaque pull request, la CI lance `ruff` puis pytest avec un service PostgreSQL :
 
 - `make lint` : ruff (règles et formatage) ;
-- `make test` : 61 tests sans base, sans modèle ni réseau (les 11 tests de base sont sautés) ;
-- `make test-db` : les 72 tests, base comprise ; un test de base sauté est une erreur.
+- `make test` : 92 tests sans base, sans modèle ni réseau (les 11 tests de base sont sautés) ;
+- `make test-db` : les 103 tests, base comprise ; un test de base sauté est une erreur ;
+- `make test-slow` : 3 tests lents (vraie vidéo, vrais modèles de floutage), hors CI.
 
 ## Auteurs
 

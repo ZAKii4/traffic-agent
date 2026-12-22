@@ -40,6 +40,31 @@ supervision 0.31.7, trackers 2.7.0, torch 2.15.0) : **10 / 10**.
 Les 10 événements complets sont versionnés dans `tests/reference/demo-autoroute.jsonl`, avec les
 empreintes de la vidéo et des poids dans `demo-autoroute.meta.json`.
 
+## Floutage : essai des détecteurs (22/12/2026)
+
+- **Objectif :** choisir comment flouter visages et plaques avant d'extraire les images du jeu
+  marocain (ADR 0003).
+- **Données :** 6 images extraites de vidéos de l'étape G : 2 de rues de Marrakech filmées à la
+  main, 1 de conduite à Casablanca, 1 autre vidéo de rue, 2 de la passerelle de Lissasfa de nuit.
+- **Configuration :** modèles ONNX sur CPU (onnxruntime), seuil de confiance 0,25 pour les
+  visages et 0,15 pour les plaques. Nombre de plaques par image, dans l'ordre des images
+  (Jc3HxN, Kiw_jW, Q1i_aI, maroc_01, maroc_02, q4qpwp) :
+
+| Modèle de plaques | imgsz | Plaques détectées | Temps par image |
+| --- | --- | --- | --- |
+| YOLO11n | 640 | 0, 2, 0, 0, 0, 1 | non significatif (1er passage, chargement compris) |
+| YOLO11n | 1280 | 0, 1, 0, 0, 0, 2 | ~58 ms |
+| YOLO11s | 640 | 0, 0, 0, 0, 1, 1 | ~37 ms |
+| YOLO11s | 1280 | 0, 0, 1, 1, 2, 0 | ~105 ms |
+
+- **Visages (YOLO11n, imgsz 640) :** 3, 0, 3, 0, 0, 0. Vérifié à l'œil : tous les visages visibles
+  sont trouvés (aucun visage visible sur les images de conduite et de nuit).
+- **Interprétation :** le modèle de plaques ne suffit pas sur les plaques marocaines ; aucun
+  réglage ne floute la plaque bien lisible d'une camionnette. D'où le filet de sécurité sur le
+  bas-centre des véhicules (ADR 0003).
+- **Limites :** 6 images seulement, sans vérité terrain annotée : c'est un constat qualitatif,
+  pas une mesure de rappel. Pas encore de suivi MLflow.
+
 ## À faire à l'étape G
 
 ### Fréquence d'images de ByteTrack (30 ou 25)
