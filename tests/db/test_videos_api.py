@@ -1,0 +1,167 @@
+"""Envoi de vidéos et suivi des jobs par l'API, sur un vrai PostgreSQL (faux détecteur)."""
+
+import hashlib
+import shutil
+import uuid
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from traffic_agent.api.deps import get_detector, get_session_factory
+from traffic_agent.api.main import app
+from traffic_agent.api.rate_limit import limiter
+from traffic_agent.config import CameraConfig
+from traffic_agent.settings import Settings, get_settings
+from traffic_agent.storage.models import CrossingEvent, Job
+from traffic_agent.vision.detector import DetectorLike
+from traffic_agent.vision.pipeline import count_video
+
+pytestmark = pytest.mark.db
+
+PASSWORD = "mot-de-passe-de-test"
+SECRET = "secret-de-test-suffisamment-long-pour-hs256"
+
+
+@pytest.fixture
+def api(
+    tmp_path: Path,
+    session_factory: sessionmaker[Session],
+    moving_car_detector: DetectorLike,
+    test_camera: CameraConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
+    cameras = tmp_path / "cameras.yaml"
+    cameras.write_text(yaml.safe_dump({"cameras": [test_camera.model_dump()]}), encoding="utf-8")
+    settings = Settings(
+        jwt_secret=SECRET,
+        api_password=PASSWORD,
+        load_model=False,
+        cameras_config=str(cameras),
+        upload_dir=str(tmp_path / "uploads"),
+        max_video_seconds=60,
+        max_active_jobs=2,
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_detector] = lambda: moving_car_detector
+    app.dependency_overrides[get_session_factory] = lambda: session_factory
+    get_settings.cache_clear()
+    limiter.reset()
+    monkeypatch.setenv("TA_JWT_SECRET", SECRET)
+    monkeypatch.setenv("TA_API_PASSWORD", PASSWORD)
+    monkeypatch.setenv("TA_LOAD_MODEL", "false")
+    with TestClient(app) as client:
+        r = client.post("/api/v1/auth/token", data={"username": "admin", "password": PASSWORD})
+        client.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
+        yield client
+    app.dependency_overrides.clear()
+    get_settings.cache_clear()
+    limiter.reset()
+
+
+def upload(api: TestClient, video: Path, **form: str) -> httpx.Response:
+    with video.open("rb") as f:
+        return api.post(
+            "/api/v1/videos",
+            files={"file": (video.name, f, "video/x-msvideo")},
+            data={"camera_id": "test-cam", **form},
+        )
+
+
+def test_envoi_202_puis_job_termine_avec_les_passages(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    moving_car_detector: DetectorLike,
+    test_camera: CameraConfig,
+    tmp_path: Path,
+) -> None:
+    video = synthetic_video()
+    copie = shutil.copy(video, tmp_path / "copie.avi")
+    attendus = list(count_video(str(copie), test_camera, moving_car_detector))
+
+    r = upload(api, video, recorded_at="2026-12-22T08:00:00+01:00")
+    assert r.status_code == 202
+    body = r.json()
+    assert body["status"] == "pending"
+    assert r.headers["location"] == body["status_url"] == f"/api/v1/jobs/{body['job_id']}"
+
+    # TestClient exécute la tâche de fond avant de rendre la main : le job est terminé.
+    job = api.get(body["status_url"]).json()
+    assert job["status"] == "done"
+    assert job["error"] is None
+    assert job["progress"] == {"frames_processed": 60, "frames_total": 60, "percent": 100.0}
+    assert job["recorded_at"] == "2026-12-22T07:00:00Z"
+    assert job["total"] == len(attendus) == 1
+    assert job["totals"] == [
+        {"line_id": "milieu", "direction": "in", "class_name": "car", "count": 1}
+    ]
+    assert list((tmp_path / "uploads").iterdir()) == []  # vidéo supprimée après traitement
+
+
+def test_empreinte_de_la_video_enregistree(
+    api: TestClient, synthetic_video: Callable[..., Path]
+) -> None:
+    video = synthetic_video()
+    attendu = hashlib.sha256(video.read_bytes()).hexdigest()
+    job_id = upload(api, video).json()["job_id"]
+    assert api.get(f"/api/v1/jobs/{job_id}").json()["video_sha256"] == attendu
+
+
+def test_deux_envois_de_la_meme_video_deux_jobs(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    session_factory: sessionmaker[Session],
+) -> None:
+    ids = {upload(api, synthetic_video(f"v{i}.avi")).json()["job_id"] for i in range(2)}
+    assert len(ids) == 2
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(CrossingEvent)) == 2
+
+
+def test_job_inconnu_404(api: TestClient) -> None:
+    r = api.get(f"/api/v1/jobs/{uuid.uuid4()}")
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Job introuvable"
+
+
+def test_video_trop_longue_422(api: TestClient, synthetic_video: Callable[..., Path]) -> None:
+    get_settings_override = app.dependency_overrides[get_settings]
+    settings = get_settings_override().model_copy(update={"max_video_seconds": 1})
+    app.dependency_overrides[get_settings] = lambda: settings
+    r = upload(api, synthetic_video())  # 60 images à 25 images/s : 2,4 s
+    assert r.status_code == 422
+    assert "trop longue" in r.json()["detail"]
+    assert list(Path(settings.upload_dir).iterdir()) == []
+
+
+def test_file_pleine_503_avec_retry_after(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory() as session:
+        session.add_all([Job(camera_id="test-cam", video_sha256="c" * 64) for _ in range(2)])
+        session.commit()
+    r = upload(api, synthetic_video())
+    assert r.status_code == 503
+    assert r.headers["retry-after"] == "30"
+    settings = app.dependency_overrides[get_settings]()
+    assert list(Path(settings.upload_dir).iterdir()) == []
+
+
+def test_echec_du_traitement_job_failed(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    broken_detector: DetectorLike,
+) -> None:
+    app.dependency_overrides[get_detector] = lambda: broken_detector
+    job_id = upload(api, synthetic_video()).json()["job_id"]
+    job = api.get(f"/api/v1/jobs/{job_id}").json()
+    assert job["status"] == "failed"
+    assert job["error"] == "RuntimeError : détecteur en panne"
+    assert job["total"] == 0
