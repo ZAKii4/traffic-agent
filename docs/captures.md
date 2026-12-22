@@ -24,6 +24,8 @@
 - [ ] B4 : réponse 202 avec en-tête `Location`, puis `GET /jobs/{id}` en cours (`running`, pourcentage) et terminé (`done`, 10 passages)
 - [ ] B4 : réponse 503 avec `Retry-After` quand la file est pleine
 - [ ] B4 : sortie de `make test-slow` (référence 10/10 par l'API, deux envois)
+- [ ] B5 : Swagger, `GET /api/v1/events` avec ses paramètres
+- [ ] B5 : réponse de `/events` (10 passages) puis avec `all_runs=true` (20) après deux envois de la démo
 
 ## Étape G : données
 - [ ] Planche `apercu.jpg` d'une vidéo de rue (visages et bas des véhicules floutés)

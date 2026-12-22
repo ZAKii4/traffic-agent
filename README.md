@@ -35,6 +35,7 @@ uv run uvicorn traffic_agent.api.main:app   # documentation : http://127.0.0.1:8
 | `POST /api/v1/count/image` | Véhicules sur une image |
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitement en arrière-plan |
 | `GET /api/v1/jobs/{id}` | Statut (`pending`, `running`, `done`, `failed`), progression, totaux par ligne, sens et classe |
+| `GET /api/v1/events` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`) et paginés ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
 
 La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
 415 (format), 422 (caméra inconnue, vidéo illisible ou trop longue, date sans fuseau ou future),
@@ -73,8 +74,8 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 À chaque pull request, la CI lance `ruff` puis pytest avec un service PostgreSQL :
 
 - `make lint` : ruff (règles et formatage) ;
-- `make test` : 105 tests sans base, sans modèle ni réseau (les 24 tests de base sont sautés) ;
-- `make test-db` : les 129 tests, base comprise ; un test de base sauté est une erreur ;
+- `make test` : 115 tests sans base, sans modèle ni réseau (les 32 tests de base sont sautés) ;
+- `make test-db` : les 147 tests, base comprise ; un test de base sauté est une erreur ;
 - `make test-slow` : 4 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
   envoyée deux fois par l'API).
 
