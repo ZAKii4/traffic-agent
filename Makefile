@@ -1,4 +1,4 @@
-.PHONY: install lint test db-up db-down test-db migrate models
+.PHONY: install lint test db-up db-down test-db migrate models test-slow extract
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
 # installé avec Homebrew peut déjà occuper le 5432.
@@ -53,3 +53,13 @@ models/face.onnx:
 models/plate.onnx:
 	@mkdir -p models && curl -fsSL -o $@.tmp $(PLATE_URL)
 	@echo "$(PLATE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
+
+# Tests lents : vraie lecture vidéo et vrais modèles (exclus de `make test`).
+test-slow:
+	uv run pytest -m slow --no-cov
+
+# Images floutées pour l'annotation. Les vidéos de test vont dans un dossier séparé :
+# elles ne doivent jamais servir à l'entraînement.
+extract: models
+	uv run traffic-agent extract --input-dir data/raw_videos --output data/frames
+	uv run traffic-agent extract --input-dir data/test_maroc --output data/frames_test
