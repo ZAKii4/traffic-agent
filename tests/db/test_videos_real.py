@@ -1,23 +1,29 @@
-"""Référence de non-régression par l'API : vraie vidéo, vrai modèle, vrai PostgreSQL.
+"""Référence de non-régression par l'API : vraie vidéo, vrai modèle, vraie file, vraie base.
 
-Lancer avec `make test-slow` (base démarrée par `make db-up`). Sauté si la vidéo de démo ou les
-poids sont absents (ils ne sont pas versionnés).
+Chaîne de production : API → Redis → worker arq → PostgreSQL.
+Lancer avec `make test-slow` (base et Redis démarrés automatiquement). Sauté si la vidéo de
+démo ou les poids sont absents (ils ne sont pas versionnés).
 """
 
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+from arq.worker import Worker
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from traffic_agent.api.deps import get_detector, get_session_factory
+from traffic_agent.api.deps import get_job_queue, get_session_factory
 from traffic_agent.api.main import app
 from traffic_agent.api.rate_limit import limiter
-from traffic_agent.settings import DetectorSettings, Settings, get_settings
+from traffic_agent.services.queue import ArqJobQueue, deserialize, redis_settings, serialize
+from traffic_agent.settings import DetectorSettings, Settings, WorkerConfig, get_settings
 from traffic_agent.storage.models import CrossingEvent
+from traffic_agent.worker import WorkerSettings
 
 pytestmark = [pytest.mark.slow, pytest.mark.db]
 
@@ -29,24 +35,38 @@ SECRET = "secret-de-test-suffisamment-long-pour-hs256"
 
 
 @pytest.fixture
-def api(
-    tmp_path: Path, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
-) -> Iterator[TestClient]:
+def worker_ctx(session_factory: sessionmaker[Session]) -> dict[str, Any]:
     weights = ROOT / DetectorSettings().model_weights
     if not (VIDEO.is_file() and weights.is_file()):
         pytest.skip("vehicles.mp4 ou les poids du modèle sont absents")
     from traffic_agent.vision.detector import build_detector
 
-    detector = build_detector(DetectorSettings(model_weights=str(weights)))
+    return {
+        "config": WorkerConfig(cameras_config=str(ROOT / "configs" / "cameras.yaml")),
+        "session_factory": session_factory,
+        "detector": build_detector(DetectorSettings(model_weights=str(weights))),
+    }
+
+
+@pytest.fixture
+def api(
+    tmp_path: Path,
+    session_factory: sessionmaker[Session],
+    redis_url: str,
+    worker_ctx: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
     settings = Settings(
         jwt_secret=SECRET,
         api_password=PASSWORD,
         load_model=False,
         cameras_config=str(ROOT / "configs" / "cameras.yaml"),
         upload_dir=str(tmp_path / "uploads"),
+        redis_url=SecretStr(redis_url),
     )
+    queue = ArqJobQueue(settings.redis_url)
     app.dependency_overrides[get_settings] = lambda: settings
-    app.dependency_overrides[get_detector] = lambda: detector
+    app.dependency_overrides[get_job_queue] = lambda: queue
     app.dependency_overrides[get_session_factory] = lambda: session_factory
     get_settings.cache_clear()
     limiter.reset()
@@ -57,6 +77,7 @@ def api(
         r = client.post("/api/v1/auth/token", data={"username": "admin", "password": PASSWORD})
         client.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
         yield client
+        client.portal.call(queue.close)
     app.dependency_overrides.clear()
     get_settings.cache_clear()
     limiter.reset()
@@ -71,7 +92,10 @@ def reference() -> list[tuple[str, str, int, str, float]]:
 
 
 def test_deux_envois_de_la_demo_reference_par_job_et_events_sans_doublon(
-    api: TestClient, session_factory: sessionmaker[Session]
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    redis_url: str,
+    worker_ctx: dict[str, Any],
 ) -> None:
     job_ids = []
     for _ in range(2):
@@ -83,6 +107,18 @@ def test_deux_envois_de_la_demo_reference_par_job_et_events_sans_doublon(
             )
         assert r.status_code == 202, r.text
         job_ids.append(r.json()["job_id"])
+
+    Worker(
+        functions=WorkerSettings.functions,
+        redis_settings=redis_settings(SecretStr(redis_url)),
+        burst=True,
+        handle_signals=False,
+        max_jobs=WorkerSettings.max_jobs,
+        job_serializer=serialize,
+        job_deserializer=deserialize,
+        ctx=worker_ctx,
+        poll_delay=0.05,
+    ).run()
 
     with session_factory() as session:
         for job_id in job_ids:

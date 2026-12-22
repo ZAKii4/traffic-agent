@@ -153,3 +153,21 @@ def test_camera() -> CameraConfig:
             "lines": [{"id": "milieu", "x1": 0, "y1": 0.5, "x2": 1, "y2": 0.5}],
         }
     )
+
+
+@pytest.fixture
+def redis_url() -> Iterator[str]:
+    """Redis de test (TA_TEST_REDIS_URL), vidé avant et après ; mêmes règles que la base."""
+    import redis
+
+    url = os.environ.get("TA_TEST_REDIS_URL")
+    if not url:
+        message = "TA_TEST_REDIS_URL absent : tests Redis non exécutés (voir make test-db)"
+        if os.environ.get("TA_REQUIRE_DB") == "1":
+            pytest.fail(f"TA_REQUIRE_DB=1 mais {message}")
+        pytest.skip(message)
+    client = redis.Redis.from_url(url)
+    client.flushdb()
+    yield url
+    client.flushdb()
+    client.close()

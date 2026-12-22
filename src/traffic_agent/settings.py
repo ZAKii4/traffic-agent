@@ -48,7 +48,25 @@ class PrivacySettings(BaseSettings):
     box_padding: float = Field(default=0.15, ge=0)  # agrandissement des boîtes visages et plaques
 
 
-class Settings(DetectorSettings, DatabaseSettings):
+class JobSettings(BaseSettings):
+    """Traitement des vidéos : partagé par l'API (mise en file) et le worker (traitement)."""
+
+    model_config = SettingsConfigDict(env_prefix="TA_", env_file=".env", extra="ignore")
+
+    # Redis local sur le port 6380 (voir `make redis-up`), décalé comme PostgreSQL.
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6380/0")
+    cameras_config: str = "configs/cameras.yaml"
+    # Vidéos envoyées : stockées le temps du traitement, puis supprimées (succès ou échec).
+    # Dossier commun à l'API et au worker (volume partagé dans Docker).
+    upload_dir: str = "data/uploads"
+    max_video_seconds: float = Field(default=600, gt=0)
+
+
+class WorkerConfig(DetectorSettings, DatabaseSettings, JobSettings):
+    """Paramètres du worker : sans secret d'API."""
+
+
+class Settings(DetectorSettings, DatabaseSettings, JobSettings):
     """Paramètres de l'API."""
 
     jwt_secret: SecretStr
@@ -59,11 +77,7 @@ class Settings(DetectorSettings, DatabaseSettings):
     load_model: bool = True
     max_image_mb: float = Field(default=5, gt=0)
     vehicle_classes: list[int] = Field(default_factory=lambda: [1, 2, 3, 5, 7])
-    # Vidéos envoyées : stockées le temps du traitement, puis supprimées (succès ou échec).
-    cameras_config: str = "configs/cameras.yaml"
-    upload_dir: str = "data/uploads"
     max_video_mb: float = Field(default=200, gt=0)
-    max_video_seconds: float = Field(default=600, gt=0)
     max_active_jobs: int = Field(default=3, ge=1)  # jobs pending ou running ; au-delà : 503
 
     @field_validator("jwt_secret")

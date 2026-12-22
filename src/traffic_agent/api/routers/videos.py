@@ -1,4 +1,4 @@
-"""Envoi de vidéos (traitement en arrière-plan) et suivi des jobs.
+"""Envoi de vidéos (mises en file pour le worker) et suivi des jobs.
 
 Les routes valident, délèguent aux services et renvoient un schéma : aucune logique métier ici.
 """
@@ -8,11 +8,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Response, UploadFile, status
+import structlog
+from fastapi import APIRouter, Form, HTTPException, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, sessionmaker
 
-from traffic_agent.api.deps import DetectorDep, SessionFactoryDep, SettingsDep, UserDep
+from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep, UserDep
 from traffic_agent.api.errors import problem_responses
 from traffic_agent.api.schemas import JobOut, JobProgress, LineTotalOut, VideoAccepted
 from traffic_agent.config import load_config
@@ -20,8 +21,9 @@ from traffic_agent.services.jobs import (
     JobSummary,
     QueueFull,
     create_job,
+    fail_job,
     get_job_summary,
-    process_job,
+    job_video_path,
 )
 from traffic_agent.services.videos import InvalidVideo, VideoTooLarge, probe_video, save_upload
 
@@ -33,6 +35,8 @@ VIDEO_TYPES = {
 }
 FUTURE_TOLERANCE = timedelta(minutes=5)
 RETRY_AFTER_S = 30
+
+log = structlog.get_logger(__name__)
 
 videos_router = APIRouter(prefix="/api/v1/videos", tags=["vidéos"])
 jobs_router = APIRouter(prefix="/api/v1/jobs", tags=["vidéos"])
@@ -46,17 +50,16 @@ def _unprocessable(detail: str) -> HTTPException:
     "",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=VideoAccepted,
-    summary="Envoyer une vidéo à compter (traitement en arrière-plan)",
+    summary="Envoyer une vidéo à compter (traitée par le worker)",
     responses=problem_responses(401, 413, 415, 422, 503),
 )
 async def upload_video(
     user: UserDep,  # en premier : un anonyme reçoit 401 avant toute autre vérification
     file: UploadFile,
     camera_id: Annotated[str, Form(description="Identifiant de caméra (configs/cameras.yaml)")],
-    detector: DetectorDep,
     settings: SettingsDep,
     sessions: SessionFactoryDep,
-    background: BackgroundTasks,
+    queue: JobQueueDep,
     response: Response,
     recorded_at: Annotated[
         datetime | None,
@@ -112,7 +115,20 @@ async def upload_video(
         stored.path.unlink(missing_ok=True)
         raise
 
-    background.add_task(process_job, job_id, stored.path, camera, detector, sessions)
+    video_path = job_video_path(Path(settings.upload_dir), job_id, suffix)
+    stored.path.rename(video_path)
+
+    try:
+        await queue.enqueue(job_id, video_path, camera.id)
+    except Exception as exc:  # Redis injoignable : le job ne sera jamais traité
+        log.exception("mise_en_file_impossible", job_id=str(job_id))
+        await run_in_threadpool(fail_job, sessions, job_id, "File de traitement indisponible")
+        video_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "File de traitement indisponible. Réessayez plus tard.",
+            headers={"Retry-After": str(RETRY_AFTER_S)},
+        ) from exc
     status_url = f"/api/v1/jobs/{job_id}"
     response.headers["Location"] = status_url
     return VideoAccepted(job_id=job_id, status="pending", status_url=status_url)

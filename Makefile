@@ -1,4 +1,4 @@
-.PHONY: install lint test db-up db-down test-db migrate models test-slow extract
+.PHONY: install lint test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
 # installé avec Homebrew peut déjà occuper le 5432.
@@ -6,6 +6,13 @@ DB_CONTAINER ?= ta-postgres-test
 DB_IMAGE ?= pgvector/pgvector:pg16
 DB_PORT ?= 5433
 TEST_DATABASE_URL ?= postgresql+psycopg://traffic:traffic-test@127.0.0.1:$(DB_PORT)/traffic_test
+
+# Redis local (file des jobs) sur le port 6380 ; base 0 pour le développement, 15 pour les tests.
+REDIS_CONTAINER ?= ta-redis
+REDIS_IMAGE ?= redis:7-alpine
+REDIS_PORT ?= 6380
+TEST_REDIS_URL ?= redis://127.0.0.1:$(REDIS_PORT)/15
+TEST_ENV = TA_TEST_DATABASE_URL=$(TEST_DATABASE_URL) TA_TEST_REDIS_URL=$(TEST_REDIS_URL) TA_REQUIRE_DB=1
 
 install:
 	uv sync
@@ -30,13 +37,26 @@ db-up:
 db-down:
 	docker stop $(DB_CONTAINER)
 
+redis-up:
+	@docker start $(REDIS_CONTAINER) >/dev/null 2>&1 || docker run -d --name $(REDIS_CONTAINER) \
+		-p 127.0.0.1:$(REDIS_PORT):6379 $(REDIS_IMAGE) >/dev/null
+	@until docker exec $(REDIS_CONTAINER) redis-cli ping >/dev/null 2>&1; do sleep 1; done
+	@echo "Redis prêt sur 127.0.0.1:$(REDIS_PORT)"
+
+redis-down:
+	docker stop $(REDIS_CONTAINER)
+
+# Worker : charge le modèle une fois et traite les vidéos mises en file par l'API.
+worker:
+	uv run arq traffic_agent.worker.WorkerSettings
+
 # Applique les migrations sur la base de développement (TA_DATABASE_URL).
 migrate:
 	uv run alembic upgrade head
 
-# Tous les tests, y compris ceux qui demandent PostgreSQL (aucun ne peut être sauté).
-test-db: db-up
-	TA_TEST_DATABASE_URL=$(TEST_DATABASE_URL) TA_REQUIRE_DB=1 uv run pytest
+# Tous les tests, y compris ceux qui demandent PostgreSQL et Redis (aucun ne peut être sauté).
+test-db: db-up redis-up
+	$(TEST_ENV) uv run pytest
 
 # Poids du floutage (hors Git), vérifiés par leur empreinte SHA-256.
 FACE_URL := https://huggingface.co/AdamCodd/YOLOv11n-face-detection/resolve/main/model.onnx
@@ -55,8 +75,8 @@ models/plate.onnx:
 	@echo "$(PLATE_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
 
 # Tests lents : vraie vidéo, vrais modèles, vraie base (exclus de `make test`).
-test-slow: db-up
-	TA_TEST_DATABASE_URL=$(TEST_DATABASE_URL) TA_REQUIRE_DB=1 uv run pytest -m slow --no-cov
+test-slow: db-up redis-up
+	$(TEST_ENV) uv run pytest -m slow --no-cov
 
 # Images floutées pour l'annotation. Les vidéos de test vont dans un dossier séparé :
 # elles ne doivent jamais servir à l'entraînement.
