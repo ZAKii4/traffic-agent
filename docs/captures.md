@@ -15,3 +15,8 @@
 - [ ] Réponse 429 avec `Retry-After` après 5 connexions ratées
 - [ ] Journaux JSON du serveur
 - [ ] Swagger : erreurs documentées de la route de connexion
+- [ ] B3 : `docker ps` montrant le conteneur `pgvector/pgvector:pg16` sur `127.0.0.1:5433`
+- [ ] B3 : sortie de `make migrate` (« Running upgrade -> 0001 ») puis `\dt` dans `psql`
+- [ ] B3 : sortie de `make test-db` (72 tests, couverture de `storage/` à 100 %)
+- [ ] B3 : job CI avec le service PostgreSQL et l'étape « Tests (base comprise…) » verte
+- [ ] B3 : PR #12 fusionnée
