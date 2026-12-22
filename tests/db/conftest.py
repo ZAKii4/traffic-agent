@@ -2,16 +2,22 @@
 
 Sans cette variable, les tests sont sautés ; avec TA_REQUIRE_DB=1 (CI), ils échouent, pour qu'un
 test de base ne soit jamais ignoré sans que cela se voie.
+
+Le schéma est créé par les migrations Alembic (pas par create_all) : chaque test vérifie aussi
+que les migrations produisent le schéma attendu.
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, create_engine, make_url
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
-from traffic_agent.storage.models import Base
+ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 
 
 def _test_database_url() -> str:
@@ -29,14 +35,34 @@ def _test_database_url() -> str:
     return url
 
 
+def alembic_config(connection: Connection) -> Config:
+    """Configuration Alembic qui réutilise la connexion du test (aucune URL dans alembic.ini)."""
+    config = Config(str(ALEMBIC_INI))
+    config.attributes["connection"] = connection
+    config.attributes["configure_logger"] = False
+    return config
+
+
+def reset_schema(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+
+
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     engine = create_engine(_test_database_url())
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    reset_schema(engine)
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "head")
     yield engine
-    Base.metadata.drop_all(engine)
+    reset_schema(engine)
     engine.dispose()
+
+
+@pytest.fixture
+def make_alembic_config() -> Callable[[Connection], Config]:
+    return alembic_config
 
 
 @pytest.fixture

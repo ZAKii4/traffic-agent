@@ -107,8 +107,6 @@ def test_supprimer_un_job_supprime_ses_passages(session: Session) -> None:
 
 def test_index_de_recherche_du_dernier_job(engine: Engine) -> None:
     index = {i["name"]: i for i in inspect(engine).get_indexes("jobs")}
-    assert index["ix_jobs_camera_sha_finished"]["column_names"] == [
-        "camera_id",
-        "video_sha256",
-        "finished_at",
-    ]
+    ix = index["ix_jobs_camera_sha_finished"]
+    assert ix["column_names"] == ["camera_id", "video_sha256", "finished_at"]
+    assert ix["column_sorting"] == {"finished_at": ("desc",)}  # dernier job terminé en premier

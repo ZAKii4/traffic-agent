@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -52,7 +53,12 @@ class Job(Base):
         CheckConstraint("video_sha256 ~ '^[0-9a-f]{64}$'", name="video_sha256"),
         CheckConstraint("frames_processed >= 0", name="frames_processed"),
         # Recherche du dernier job terminé pour une caméra et une vidéo (GET /events, étape B5).
-        Index("ix_jobs_camera_sha_finished", "camera_id", "video_sha256", "finished_at"),
+        Index(
+            "ix_jobs_camera_sha_finished",
+            "camera_id",
+            "video_sha256",
+            text("finished_at DESC"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
