@@ -30,7 +30,9 @@ class YoloDetector:
     def __init__(self, weights: str, imgsz: int, conf: float, device: str | None = None) -> None:
         from ultralytics import YOLO
 
-        self.model = YOLO(weights)
+        self.model = YOLO(
+            weights, task="detect"
+        )  # explicite : les .onnx ne l'indiquent pas toujours
         self.imgsz = imgsz
         self.conf = conf
         self.device = device or best_device()

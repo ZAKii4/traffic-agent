@@ -136,3 +136,19 @@ class Anonymizer:
         ]
         blurred = blur_regions(frame, [*faces, *plates, *fallbacks])
         return blurred, AnonymizationReport(len(faces), len(plates), len(fallbacks))
+
+
+def build_anonymizer(privacy: PrivacySettings, vehicle_detector: DetectorLike) -> Anonymizer:
+    """Construit le floutage avec les modèles ONNX visages et plaques (sur CPU, onnxruntime)."""
+    from traffic_agent.vision.detector import YoloDetector
+
+    def onnx(weights: str, conf: float) -> YoloDetector:
+        return YoloDetector(weights, imgsz=privacy.privacy_imgsz, conf=conf, device="cpu")
+
+    return Anonymizer(
+        face_detector=onnx(privacy.face_weights, privacy.face_conf),
+        plate_detector=onnx(privacy.plate_weights, privacy.plate_conf),
+        vehicle_detector=vehicle_detector,
+        vehicle_classes=privacy.plate_vehicle_classes,
+        settings=privacy,
+    )

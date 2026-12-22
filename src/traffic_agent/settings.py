@@ -43,6 +43,8 @@ class PrivacySettings(BaseSettings):
     plate_conf: float = Field(default=0.15, ge=0, le=1)
     # Filet de sécurité : bas-centre flouté sur tout véhicule au moins aussi large (pixels).
     plate_fallback_min_px: int = Field(default=80, ge=0)
+    # Classes COCO qui portent une plaque : voiture, moto, bus, camion (pas le vélo).
+    plate_vehicle_classes: list[int] = Field(default_factory=lambda: [2, 3, 5, 7])
     box_padding: float = Field(default=0.15, ge=0)  # agrandissement des boîtes visages et plaques
 
 
