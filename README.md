@@ -47,7 +47,9 @@ démo donne **10/10**, en 1 min 53 en CLI et 129 s par l'API (13 s hors Docker a
 | Démo autoroute (21 s, 4K) | 10 | 10 | 0 % |
 
 Ce 10 / 10 est une **référence de non-régression**, pas une mesure de précision : les lignes ont
-été placées sur cette même vidéo.
+été placées sur cette même vidéo. La mesure de précision, sur des vidéos jamais vues et avec une
+vérité terrain comptée à la main, suit [ce protocole](docs/protocole-precision.md)
+(`traffic-agent review-video`, puis `traffic-agent evaluate`).
 
 ## API
 
@@ -111,9 +113,9 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 (job `docker`) :
 
 - `make lint` : ruff (règles et formatage) ;
-- `make test` : 124 tests sans base, sans modèle ni réseau (les 40 tests de base et Redis sont sautés) ;
-- `make test-db` : les 164 tests, base et Redis compris ; un test de base sauté est une erreur ;
-- `make test-slow` : 4 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
+- `make test` : 138 tests sans base, sans modèle ni réseau (les 40 tests de base et Redis sont sautés) ;
+- `make test-db` : les 178 tests, base et Redis compris ; un test de base sauté est une erreur ;
+- `make test-slow` : 5 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
   envoyée deux fois par l'API et traitée par le vrai worker).
 
 ## Auteurs
