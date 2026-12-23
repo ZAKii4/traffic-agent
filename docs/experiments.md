@@ -79,6 +79,22 @@ seul est environ 10 fois plus lent. Comparaison imgsz 640 / 1280 sur processeur 
 - **Limites :** 6 images seulement, sans vérité terrain annotée : c'est un constat qualitatif,
   pas une mesure de rappel. Pas encore de suivi MLflow.
 
+## Précision sur vidéos jamais vues : Lissasfa (en cours)
+
+Protocole : `docs/protocole-precision.md`. Vidéos de l'équipe, passerelle de Lissasfa
+(Casablanca), de nuit, téléphone tenu à la main, 576×1024, 30 images/s : `maroc_01` (189,7 s,
+5 689 images) et `maroc_02` (206,1 s, 6 182 images). Jamais utilisées pour l'entraînement ni le
+réglage.
+
+- **Lignes fixées le 23/12/2026 avant tout comptage** (commit `949e41c`, caméra
+  `lissasfa-passerelle`) : `vers_camera` à 75 % de la hauteur (chaussée de gauche, de 0 à 43 %
+  de la largeur), `s_eloigne` à 64 % (chaussée de droite, de 53 à 84 %), horizon à 52 %.
+  Placement vérifié sur 4 images, sans détection.
+- Configuration du détecteur : celle de la référence (`yolo26n.pt`, imgsz 1280, confiance 0,25,
+  `stride` 1, classes `[1, 2, 3, 5, 7]`).
+- Vérité terrain : **à compter par l'équipe** (`data/ground_truth/maroc_0X.yaml`).
+- Résultat : à venir, après la vérité terrain.
+
 ## À faire à l'étape G
 
 ### Fréquence d'images de ByteTrack (30 ou 25)

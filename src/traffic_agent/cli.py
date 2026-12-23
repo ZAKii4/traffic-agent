@@ -1,4 +1,4 @@
-"""Interface en ligne de commande : `traffic-agent count` et `traffic-agent extract`."""
+"""Interface en ligne de commande : `count`, `extract`, `review-video` et `evaluate`."""
 
 import json
 from collections import Counter
@@ -113,3 +113,50 @@ def extract(
             step = max(1, len(extracted) // 12)
             contact_sheet([f.path for f in extracted[::step][:12]], out_dir / "apercu.jpg")
     typer.echo(f"\nTotal : {total} images -> {output}")
+
+
+@app.command("review-video")
+def review_video(
+    video: Annotated[Path, typer.Option(exists=True, help="Vidéo à relire")],
+    camera: Annotated[str, typer.Option(help="Caméra dont on trace les lignes")],
+    output: Annotated[Path, typer.Option(help="Vidéo H.264 produite")],
+    config: Annotated[Path, typer.Option(exists=True)] = Path("configs/cameras.yaml"),
+) -> None:
+    """Vidéo de relecture pour compter à la main : lignes et temps tracés, aucune détection."""
+    from traffic_agent.review import review_frames, write_review_video
+
+    camera_config = load_config(config).camera(camera)
+    fps, frames = review_frames(video, camera_config.lines)
+    count = write_review_video(frames, fps, output)
+    typer.echo(f"{count} images ({count / fps:.1f} s) -> {output}")
+
+
+@app.command()
+def evaluate(
+    events: Annotated[Path, typer.Option(exists=True, help="Passages (JSONL de `count`)")],
+    truth: Annotated[Path, typer.Option(exists=True, help="Vérité terrain (YAML)")],
+    out: Annotated[Path | None, typer.Option(help="Rapport JSON (facultatif)")] = None,
+) -> None:
+    """Compare les passages comptés à la vérité terrain : écarts par ligne, sens et classe."""
+    from traffic_agent.evaluation import evaluate as run_evaluation
+    from traffic_agent.evaluation import load_events, load_ground_truth
+
+    report = run_evaluation(load_events(events), load_ground_truth(truth))
+    typer.echo("Ligne         Sens  Réel  Compté  Écart   Réel par classe / compté par classe")
+    for c in report.cells:
+        typer.echo(
+            f"{c.line_id:13s} {c.direction:5s} {c.truth:4d}  {c.counted:6d}  {c.error:+5d}   "
+            f"{c.truth_by_group} / {c.counted_by_group}"
+        )
+    relative = "n/a" if report.relative_error is None else f"{report.relative_error:.1%}"
+    typer.echo(
+        f"\nRéel {report.truth_total}, compté {report.counted_total} "
+        f"(écart net {report.net_error:+d})"
+    )
+    typer.echo(
+        f"Erreur absolue {report.absolute_error} ({relative.replace('%', ' %')}), "
+        f"MAE {report.mae:.2f} par ligne et sens ; erreurs de classe {report.class_absolute_error}"
+    )
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
