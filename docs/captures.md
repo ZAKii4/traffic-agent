@@ -39,3 +39,10 @@
 - [ ] Envoi d'une vidéo (202 immédiat) puis progression lue pendant que le worker traite
 - [ ] Journal du worker après un arrêt brutal (`jobs_interrompus: 1`) et job `failed` avec son message
 - [ ] CI : services PostgreSQL et Redis, étape de tests verte
+
+## Étape D : Docker
+- [ ] `make up` : les cinq services, dont `api` et `worker` en `healthy` (`docker compose ps`)
+- [ ] `curl http://127.0.0.1:8000/ready` : `{"status":"ready", …}` ; puis `docker compose stop redis` → 503
+- [ ] Comptage de la démo dans le conteneur : les 10 lignes et « Total : 10 franchissements »
+- [ ] Swagger servi par le conteneur, avec `/ready` dans la section « supervision »
+- [ ] CI : jobs `quality` et `docker` verts
