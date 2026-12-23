@@ -50,3 +50,36 @@ jobs:
           TA_TEST_REDIS_URL: redis://localhost:6379/15
           TA_REQUIRE_DB: "1"
         run: uv run pytest
+
+  # Étape D : l'image se construit et l'application complète démarre (modèle compris).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fichier .env de CI (secrets jetables, générés à chaque exécution)
+        run: |
+          {
+            echo "TA_JWT_SECRET=$(openssl rand -hex 32)"
+            echo "TA_API_PASSWORD=$(openssl rand -hex 16)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+          } > .env
+      - name: Poids du détecteur (vérifiés par SHA-256, jamais dans l'image)
+        run: make models/yolo26n.pt
+      - name: Construction de l'image
+        run: docker compose build api
+      - name: Démarrage complet (API, worker, PostgreSQL, Redis, migrations)
+        run: docker compose up -d --wait --wait-timeout 300
+      - name: /ready répond 200 (modèle chargé, base et file joignables)
+        run: curl -fsS http://127.0.0.1:8000/ready
+      - name: Aucun poids ni secret dans l'image
+        run: |
+          found=$(docker run --rm --entrypoint sh traffic-agent:local -c \
+            'find / \( -name "*.pt" -o -name "*.onnx" -o -name ".env" \) -not -path "/proc/*" \
+             2>/dev/null | grep -v site-packages || true')
+          test -z "$found" || { echo "Fichiers interdits : $found"; exit 1; }
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Arrêt
+        if: always()
+        run: docker compose down -v
