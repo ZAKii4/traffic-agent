@@ -14,3 +14,23 @@ cameras:
         y1: 0.45
         x2: 0.90
         y2: 0.45
+  # Passerelle de Lissasfa (Casablanca), de nuit, téléphone tenu à la main (vidéos de l'équipe,
+  # 576x1024 après rotation). Réservée à la mesure de précision : lignes fixées le 23/12/2026
+  # AVANT tout comptage, sans regarder de détection ; ne plus les modifier après les résultats.
+  # Flux vers la caméra (chaussée de gauche) : ligne basse ; flux qui s'éloigne (chaussée de
+  # droite) : ligne plus haute, l'horizon étant à 52 % de la hauteur.
+  - id: lissasfa-passerelle
+    description: Passerelle de Lissasfa, Casablanca, nuit (test de precision uniquement)
+    stride: 1
+    classes: [1, 2, 3, 5, 7]
+    lines:
+      - id: vers_camera
+        x1: 0.0
+        y1: 0.75
+        x2: 0.43
+        y2: 0.75
+      - id: s_eloigne
+        x1: 0.53
+        y1: 0.64
+        x2: 0.84
+        y2: 0.64
