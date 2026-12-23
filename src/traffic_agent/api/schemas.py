@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,6 +42,13 @@ class CountResponse(BaseModel):
 class Health(BaseModel):
     status: str
     model_loaded: bool
+
+
+class ReadyOut(BaseModel):
+    status: Literal["ready", "not_ready"]
+    checks: dict[str, Literal["ok", "disabled", "unavailable"]] = Field(
+        description="model, database, queue : « disabled » = modèle désactivé par configuration"
+    )
 
 
 class VideoAccepted(BaseModel):

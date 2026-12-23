@@ -6,12 +6,39 @@ Plateforme d'analyse du trafic routier à partir de vidéos : détection (YOLO26
 
 ## Démarrage
 
+Avec Docker (API, worker, PostgreSQL, Redis) :
+
+```bash
+cp .env.example .env    # puis remplir TA_JWT_SECRET (≥ 32 caractères), TA_API_PASSWORD, POSTGRES_PASSWORD
+make up                 # télécharge les poids (vérifiés), construit l'image, démarre tout
+open http://127.0.0.1:8000/docs
+```
+
+Sans Docker, en ligne de commande :
+
 ```bash
 uv sync
 uv run traffic-agent count --video vehicles.mp4 --camera demo-autoroute
 ```
 
 Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonnées relatives (0 à 1).
+
+## Docker
+
+Une seule image (`docker/api.Dockerfile`) sert à l'API, au worker et aux migrations
+([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md)). Elle ne contient aucun poids de
+modèle (`models/` est monté en lecture seule) et tourne sans privilèges. Seule l'API est exposée,
+sur `127.0.0.1:8000`.
+
+| Commande | Rôle |
+| --- | --- |
+| `make up` | Construit l'image et démarre tout ; rend la main quand tout est sain |
+| `make logs` | Journaux de l'API et du worker |
+| `make down` | Arrête tout (les volumes `pgdata`, `redisdata` et `uploads` sont conservés) |
+
+`GET /ready` répond 200 quand le modèle est chargé et que la base et Redis répondent, 503
+sinon ; c'est le contrôle de santé de l'image. Dans le conteneur (Mac M4, processeur seul), la
+démo donne **10/10**, en 1 min 53 en CLI et 129 s par l'API (13 s hors Docker avec MPS).
 
 ## Résultats
 
@@ -35,6 +62,7 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 
 | Route | Rôle |
 | --- | --- |
+| `GET /health`, `GET /ready` | Le processus répond ; prêt à traiter (modèle, base, file) |
 | `POST /api/v1/auth/token` | Jeton JWT (30 min) |
 | `POST /api/v1/count/image` | Véhicules sur une image |
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitée par le worker |
@@ -78,11 +106,13 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 
 ## Qualité
 
-À chaque pull request, la CI lance `ruff` puis pytest avec PostgreSQL et Redis en services :
+À chaque pull request, la CI lance `ruff` puis pytest avec PostgreSQL et Redis en services
+(job `quality`), et construit l'image puis démarre toute l'application jusqu'à `/ready`
+(job `docker`) :
 
 - `make lint` : ruff (règles et formatage) ;
-- `make test` : 118 tests sans base, sans modèle ni réseau (les 38 tests de base et Redis sont sautés) ;
-- `make test-db` : les 156 tests, base et Redis compris ; un test de base sauté est une erreur ;
+- `make test` : 124 tests sans base, sans modèle ni réseau (les 40 tests de base et Redis sont sautés) ;
+- `make test-db` : les 164 tests, base et Redis compris ; un test de base sauté est une erreur ;
 - `make test-slow` : 4 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
   envoyée deux fois par l'API et traitée par le vrai worker).
 

@@ -20,6 +20,8 @@ PROCESS_VIDEO_JOB = "process_video_job"
 class JobQueue(Protocol):
     async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None: ...
 
+    async def ping(self) -> None: ...
+
 
 def serialize(message: dict[str, Any]) -> bytes:
     return json.dumps(message).encode()
@@ -45,12 +47,21 @@ class ArqJobQueue:
         self._settings = dataclasses.replace(redis_settings(url), conn_retries=0, conn_timeout=2)
         self._pool: ArqRedis | None = None
 
-    async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None:
+    async def _get_pool(self) -> ArqRedis:
         if self._pool is None:
             self._pool = await create_pool(
                 self._settings, job_serializer=serialize, job_deserializer=deserialize
             )
-        await self._pool.enqueue_job(
+        return self._pool
+
+    async def ping(self) -> None:
+        """Lève une exception si Redis ne répond pas (route /ready)."""
+        pool = await self._get_pool()
+        await pool.ping()
+
+    async def enqueue(self, job_id: uuid.UUID, video_path: Path, camera_id: str) -> None:
+        pool = await self._get_pool()
+        await pool.enqueue_job(
             PROCESS_VIDEO_JOB, str(job_id), str(video_path), camera_id, _job_id=str(job_id)
         )
 

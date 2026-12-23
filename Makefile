@@ -1,4 +1,5 @@
-.PHONY: install lint test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker
+.PHONY: install lint test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker \
+	docker-build up down logs
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
 # installé avec Homebrew peut déjà occuper le 5432.
@@ -64,7 +65,15 @@ FACE_SHA256 := 2dfe14171f5b76a05f9bcf0dac7f94b7bff4416b1f29eff7c9ef5830f51c5719
 PLATE_URL := https://huggingface.co/morsetechlab/yolov11-license-plate-detection/resolve/main/license-plate-finetune-v1n.onnx
 PLATE_SHA256 := 693133a1db97a3ba1e90068986f80afb72c3fcddb681e57181a89a9a3dc351d6
 
-models: models/face.onnx models/plate.onnx
+# Détecteur de véhicules (monté en lecture seule dans les conteneurs, jamais dans l'image).
+YOLO_URL := https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt
+YOLO_SHA256 := 9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef
+
+models: models/face.onnx models/plate.onnx models/yolo26n.pt
+
+models/yolo26n.pt:
+	@mkdir -p models && curl -fsSL -o $@.tmp $(YOLO_URL)
+	@echo "$(YOLO_SHA256)  $@.tmp" | shasum -a 256 -c - >/dev/null && mv $@.tmp $@ && echo "$@ vérifié"
 
 models/face.onnx:
 	@mkdir -p models && curl -fsSL -o $@.tmp $(FACE_URL)
@@ -83,3 +92,17 @@ test-slow: db-up redis-up
 extract: models
 	uv run traffic-agent extract --input-dir data/raw_videos --output data/frames
 	uv run traffic-agent extract --input-dir data/test_maroc --output data/frames_test
+
+# Application complète dans Docker (API, worker, PostgreSQL, Redis) : voir docker-compose.yml.
+docker-build:
+	docker compose build
+
+up: models
+	docker compose up -d --build --wait
+	@echo "API prête : http://127.0.0.1:$${TA_API_PORT:-8000}/docs"
+
+down:
+	docker compose down
+
+logs:
+	docker compose logs -f api worker

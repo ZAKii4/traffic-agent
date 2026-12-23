@@ -3,15 +3,17 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response, status
 
+from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep
 from traffic_agent.api.errors import register_error_handlers
 from traffic_agent.api.middleware import RequestContextMiddleware
 from traffic_agent.api.rate_limit import limiter
 from traffic_agent.api.routers import auth, count, events, videos
-from traffic_agent.api.schemas import Health
+from traffic_agent.api.schemas import Health, ReadyOut
 from traffic_agent.logs import configure_logging
 from traffic_agent.services.queue import ArqJobQueue
+from traffic_agent.services.readiness import check_readiness
 from traffic_agent.settings import get_settings
 from traffic_agent.storage.db import build_engine, build_session_factory
 
@@ -53,3 +55,28 @@ app.include_router(events.router)
 @app.get("/health", response_model=Health, tags=["supervision"], summary="Le service répond")
 def health(request: Request) -> Health:
     return Health(status="ok", model_loaded=request.app.state.detector is not None)
+
+
+@app.get(
+    "/ready",
+    response_model=ReadyOut,
+    responses={503: {"model": ReadyOut, "description": "Un composant ne répond pas"}},
+    tags=["supervision"],
+    summary="Prêt à traiter : modèle chargé, base et file joignables",
+)
+async def ready(
+    request: Request,
+    response: Response,
+    settings: SettingsDep,
+    session_factory: SessionFactoryDep,
+    queue: JobQueueDep,
+) -> ReadyOut:
+    result = await check_readiness(
+        model_loaded=request.app.state.detector is not None,
+        model_required=settings.load_model,
+        session_factory=session_factory,
+        queue=queue,
+    )
+    if not result.ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return ReadyOut(status="ready" if result.ready else "not_ready", checks=result.checks)

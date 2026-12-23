@@ -1,0 +1,13 @@
+# Liste blanche : seul ce qui sert à construire l'image entre dans le contexte Docker.
+# Rien d'autre (ni .env, ni vidéos, ni data/, ni poids de modèle, ni .git) ne peut y arriver.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!configs/
+!migrations/
+!alembic.ini
+**/__pycache__
+**/*.pyc
+**/.DS_Store

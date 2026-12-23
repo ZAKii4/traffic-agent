@@ -40,6 +40,20 @@ supervision 0.31.7, trackers 2.7.0, torch 2.15.0) : **10 / 10**.
 Les 10 événements complets sont versionnés dans `tests/reference/demo-autoroute.jsonl`, avec les
 empreintes de la vidéo et des poids dans `demo-autoroute.meta.json`.
 
+### Rejouée dans Docker (23/12/2026)
+
+Image `traffic-agent:local` (Linux arm64, Python 3.12, torch 2.15.0+cpu), processeur seul, sur le
+MacBook Air M4 (Docker Desktop, 10 processeurs, 12 Go) ; mêmes poids (SHA-256 `9b09cc8b…`).
+
+| Chemin | Résultat | Durée (538 images) |
+| --- | --- | --- |
+| CLI hors Docker, MPS (30/11, rappel) | 10 / 10 | ~13 s |
+| CLI dans le conteneur | 10 / 10, événements identiques | 1 min 53 (chargement compris) |
+| API → Redis → worker → PostgreSQL, conteneurs | 10 / 10, événements identiques | 129 s (≈ 4,2 images/s) |
+
+Interprétation : le résultat ne dépend ni du périphérique ni de l'environnement ; le processeur
+seul est environ 10 fois plus lent. Comparaison imgsz 640 / 1280 sur processeur à faire à l'étape G.
+
 ## Floutage : essai des détecteurs (22/12/2026)
 
 - **Objectif :** choisir comment flouter visages et plaques avant d'extraire les images du jeu
