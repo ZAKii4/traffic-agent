@@ -144,11 +144,15 @@ def evaluate(events: Iterable[CrossingEvent], truth: GroundTruth) -> EvaluationR
         group = CLASS_GROUPS.get(e.class_name, OTHER_GROUP)
         counted[(e.line_id, e.direction, group)] += 1
 
-    keys = {(line, d) for line, dirs in truth.counts.items() for d in dirs}
-    keys |= {(line, d) for line, d, _ in counted}
+    truth_cells: dict[tuple[str, str], dict[str, int]] = {
+        (line, d): {str(g): n for g, n in groups.items()}
+        for line, dirs in truth.counts.items()
+        for d, groups in dirs.items()
+    }
+    keys = set(truth_cells) | {(line, d) for line, d, _ in counted}
     cells = []
     for line_id, direction in sorted(keys):
-        truth_groups = dict(truth.counts.get(line_id, {}).get(direction, {}))  # type: ignore[call-overload]
+        truth_groups = truth_cells.get((line_id, direction), {})
         counted_groups = {
             g: n for (ln, d, g), n in sorted(counted.items()) if (ln, d) == (line_id, direction)
         }

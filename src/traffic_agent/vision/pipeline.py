@@ -8,6 +8,7 @@ from trackers import ByteTrackTracker
 
 from traffic_agent.config import CameraConfig
 from traffic_agent.vision.counter import CrossingEvent, LineCounter
+from traffic_agent.vision.detections import class_ids, keep_classes, select
 from traffic_agent.vision.detector import DetectorLike
 
 
@@ -26,15 +27,18 @@ def count_frames(
     ]
     for i, frame in enumerate(frames):
         detections = detector.detect(frame)
-        detections = detections[np.isin(detections.class_id, camera.classes)]
+        detections = keep_classes(detections, camera.classes)
         detections = tracker.update(detections)
         if detections.tracker_id is None or len(detections) == 0:
             continue
-        detections = detections[detections.tracker_id != -1]
+        detections = select(detections, detections.tracker_id != -1)  # suivis non confirmés
+        track_ids = detections.tracker_id
+        if track_ids is None or len(detections) == 0:
+            continue
         anchors = detections.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
         video_time_s = i * camera.stride / fps
         for (x, y), track_id, class_id in zip(
-            anchors, detections.tracker_id, detections.class_id, strict=True
+            anchors, track_ids, class_ids(detections), strict=True
         ):
             for counter in counters:
                 event = counter.update(

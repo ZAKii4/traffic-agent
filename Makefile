@@ -1,4 +1,4 @@
-.PHONY: install lint test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker \
+.PHONY: install lint typecheck test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker \
 	docker-build up down logs
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
@@ -20,6 +20,10 @@ install:
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
+
+# Vérification de types stricte du code de production (aussi en CI).
+typecheck:
+	uv run mypy
 
 test:
 	uv run pytest
