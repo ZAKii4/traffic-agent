@@ -9,7 +9,7 @@ from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep
 from traffic_agent.api.errors import register_error_handlers
 from traffic_agent.api.middleware import RequestContextMiddleware
 from traffic_agent.api.rate_limit import limiter
-from traffic_agent.api.routers import auth, count, events, videos
+from traffic_agent.api.routers import auth, cameras, count, events, videos
 from traffic_agent.api.schemas import Health, ReadyOut
 from traffic_agent.logs import configure_logging
 from traffic_agent.services.queue import ArqJobQueue
@@ -46,6 +46,7 @@ app.state.limiter = limiter
 app.add_middleware(RequestContextMiddleware)
 register_error_handlers(app)
 app.include_router(auth.router)
+app.include_router(cameras.router)
 app.include_router(count.router)
 app.include_router(videos.videos_router)
 app.include_router(videos.jobs_router)

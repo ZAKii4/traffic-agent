@@ -107,3 +107,24 @@ class EventPageOut(BaseModel):
     excluded_without_time: int = Field(
         description="Passages exclus par le filtre de période faute d'heure réelle connue"
     )
+
+
+class LineOut(BaseModel):
+    id: str
+    x1: float = Field(ge=0, le=1)
+    y1: float = Field(ge=0, le=1)
+    x2: float = Field(ge=0, le=1)
+    y2: float = Field(ge=0, le=1)
+
+
+class CameraOut(BaseModel):
+    id: str
+    description: str
+    stride: int
+    classes: list[int]
+    lines: list[LineOut]
+
+
+class CameraListOut(BaseModel):
+    items: list[CameraOut]
+    total: int

@@ -66,6 +66,7 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 | --- | --- |
 | `GET /health`, `GET /ready` | Le processus répond ; prêt à traiter (modèle, base, file) |
 | `POST /api/v1/auth/token` | Jeton JWT (30 min) |
+| `GET /api/v1/cameras`, `GET /api/v1/cameras/{id}` | Caméras configurées et géométrie de leurs lignes (`configs/cameras.yaml`) |
 | `POST /api/v1/count/image` | Véhicules sur une image |
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitée par le worker |
 | `GET /api/v1/jobs/{id}` | Statut (`pending`, `running`, `done`, `failed`), progression, totaux par ligne, sens et classe |
@@ -117,6 +118,11 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 - `make test-db` : les 178 tests, base et Redis compris ; un test de base sauté est une erreur ;
 - `make test-slow` : 5 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
   envoyée deux fois par l'API et traitée par le vrai worker).
+
+Sous Windows (PowerShell, sans `make`), `scripts/dev.ps1` fournit les mêmes cibles :
+`.\scripts\dev.ps1 check` (lint + `mypy` + tests), `.\scripts\dev.ps1 models` (téléchargement avec
+vérification SHA-256), `.\scripts\dev.ps1 test-db` et `.\scripts\dev.ps1 up`. Des crochets
+`pre-commit` locaux sont disponibles via `uv run pre-commit install`.
 
 ## Auteurs
 
