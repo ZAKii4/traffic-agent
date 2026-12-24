@@ -73,7 +73,7 @@ class WorkerSettings:
 
     functions = [
         func(
-            process_video_job,  # type: ignore[arg-type]
+            process_video_job,
             name=PROCESS_VIDEO_JOB,
             max_tries=1,  # pas de relance automatique d'un traitement coûteux
             timeout=_config.max_video_seconds * 10,

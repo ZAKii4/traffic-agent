@@ -49,7 +49,7 @@ class EventPage:
     excluded_without_time: int
 
 
-def latest_done_jobs() -> Select[tuple[uuid.UUID]]:
+def latest_done_jobs() -> Select[uuid.UUID]:
     """Identifiant du dernier job terminé par (caméra, vidéo) : DISTINCT ON de PostgreSQL."""
     return (
         select(Job.id)
@@ -59,7 +59,7 @@ def latest_done_jobs() -> Select[tuple[uuid.UUID]]:
     )
 
 
-def _base_query(filters: EventFilters) -> Select[tuple[CrossingEvent, str]]:
+def _base_query(filters: EventFilters) -> Select[CrossingEvent, str]:
     query = select(CrossingEvent, Job.camera_id).join(Job, CrossingEvent.job_id == Job.id)
     if filters.job_id is not None:
         query = query.where(CrossingEvent.job_id == filters.job_id)
@@ -76,7 +76,7 @@ def _base_query(filters: EventFilters) -> Select[tuple[CrossingEvent, str]]:
     return query
 
 
-def _count(session: Session, query: Select[tuple[CrossingEvent, str]]) -> int:
+def _count(session: Session, query: Select[CrossingEvent, str]) -> int:
     return session.scalar(select(func.count()).select_from(query.subquery())) or 0
 
 

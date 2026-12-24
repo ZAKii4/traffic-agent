@@ -18,6 +18,7 @@ import numpy as np
 import supervision as sv
 
 from traffic_agent.settings import PrivacySettings
+from traffic_agent.vision.detections import keep_classes
 from traffic_agent.vision.detector import DetectorLike
 
 
@@ -128,7 +129,7 @@ class Anonymizer:
             pad_box(b, padding, width, height) for b in _boxes(self.plate_detector.detect(frame))
         ]
         vehicles = self.vehicle_detector.detect(frame)
-        vehicles = vehicles[np.isin(vehicles.class_id, self.vehicle_classes)]
+        vehicles = keep_classes(vehicles, self.vehicle_classes)
         fallbacks = [
             box
             for vehicle in _boxes(vehicles)

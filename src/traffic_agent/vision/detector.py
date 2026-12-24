@@ -28,7 +28,7 @@ def best_device() -> str:
 
 class YoloDetector:
     def __init__(self, weights: str, imgsz: int, conf: float, device: str | None = None) -> None:
-        from ultralytics import YOLO
+        from ultralytics.models import YOLO
 
         self.model = YOLO(
             weights, task="detect"
@@ -39,10 +39,10 @@ class YoloDetector:
         self.names: dict[int, str] = dict(self.model.names)
 
     def detect(self, frame: np.ndarray) -> sv.Detections:
-        result = self.model(
+        results = self.model(
             frame, imgsz=self.imgsz, conf=self.conf, device=self.device, verbose=False
-        )[0]
-        return sv.Detections.from_ultralytics(result)
+        )
+        return sv.Detections.from_ultralytics(next(iter(results)))
 
 
 def build_detector(settings: DetectorSettings) -> DetectorLike:

@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from traffic_agent.api.deps import DetectorDep, SettingsDep, UserDep
 from traffic_agent.api.errors import problem_responses
 from traffic_agent.api.schemas import CountResponse, Detection
+from traffic_agent.vision.detections import class_ids, confidences, keep_classes
 
 router = APIRouter(prefix="/api/v1/count", tags=["comptage"])
 
@@ -40,7 +41,7 @@ async def count_image(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Image illisible")
 
     detections = await run_in_threadpool(detector.detect, frame)
-    detections = detections[np.isin(detections.class_id, settings.vehicle_classes)]
+    detections = keep_classes(detections, settings.vehicle_classes)
     items = [
         Detection(
             class_name=detector.names[int(class_id)],
@@ -48,7 +49,7 @@ async def count_image(
             box=(float(x1), float(y1), float(x2), float(y2)),
         )
         for (x1, y1, x2, y2), conf, class_id in zip(
-            detections.xyxy, detections.confidence, detections.class_id, strict=True
+            detections.xyxy, confidences(detections), class_ids(detections), strict=True
         )
     ]
     by_class = Counter(item.class_name for item in items)
