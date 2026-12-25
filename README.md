@@ -69,8 +69,9 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 | `GET /api/v1/cameras`, `GET /api/v1/cameras/{id}` | Caméras configurées et géométrie de leurs lignes (`configs/cameras.yaml`) |
 | `POST /api/v1/count/image` | Véhicules sur une image |
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitée par le worker |
-| `GET /api/v1/jobs/{id}` | Statut (`pending`, `running`, `done`, `failed`), progression, totaux par ligne, sens et classe |
-| `GET /api/v1/events` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`) et paginés ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}` | Historique paginé des jobs (filtres caméra/statut) et détail d'un job (statut, progression, totaux) |
+| `GET /api/v1/events`, `GET /api/v1/events/export` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`), paginés ou exportés en CSV ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
+| `GET /api/v1/stats` | Agrégations SQL par classe, sens, ligne, caméra et série temporelle UTC (`bucket=hour` ou `day`) |
 
 La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
 415 (format), 422 (caméra inconnue, vidéo illisible ou trop longue, date sans fuseau ou future),

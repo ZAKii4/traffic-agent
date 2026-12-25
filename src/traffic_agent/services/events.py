@@ -5,9 +5,12 @@ les passages du dernier job terminé de chaque vidéo (même caméra, même empr
 sinon les statistiques compteraient deux fois les mêmes véhicules.
 """
 
+import csv
+import io
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import Select, func, literal_column, select, text
@@ -222,3 +225,44 @@ def get_traffic_stats(session: Session, filters: StatsFilters) -> TrafficStats:
         by_camera=by_camera,
         series=series,
     )
+
+
+CSV_COLUMNS = (
+    "id",
+    "job_id",
+    "camera_id",
+    "line_id",
+    "direction",
+    "tracker_id",
+    "class_name",
+    "video_time_s",
+    "occurred_at",
+)
+
+
+def format_events_csv(rows: Iterable[EventRow]) -> str:
+    """Sérialise des passages en CSV UTF-8 (horodatage UTC en ISO 8601)."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    for row in rows:
+        event = row.event
+        occurred = (
+            ""
+            if event.occurred_at is None
+            else event.occurred_at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+        )
+        writer.writerow(
+            [
+                event.id,
+                str(event.job_id),
+                row.camera_id,
+                event.line_id,
+                event.direction,
+                event.tracker_id,
+                event.class_name,
+                event.video_time_s,
+                occurred,
+            ]
+        )
+    return buffer.getvalue()

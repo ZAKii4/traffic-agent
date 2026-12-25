@@ -305,3 +305,18 @@ def test_stats_par_api(api: TestClient, synthetic_video: Callable[..., Path]) ->
     assert body["by_line"] == {"milieu": 1}
     assert body["by_camera"] == {"test-cam": 1}
     assert body["series"] == [{"bucket_start": "2026-12-22T07:00:00Z", "count": 1}]
+
+
+def test_export_csv_par_api(api: TestClient, synthetic_video: Callable[..., Path]) -> None:
+    import csv
+    import io
+
+    upload(api, synthetic_video("a.avi"), recorded_at="2026-12-22T08:00:00+01:00")
+    upload(api, synthetic_video("b.avi"), recorded_at="2026-12-22T08:00:00+01:00")
+    r = api.get("/api/v1/events/export", params={"camera_id": "test-cam"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert len(rows) == 1  # déduplication par défaut
+    assert rows[0]["camera_id"] == "test-cam"
+    assert rows[0]["class_name"] == "car"
