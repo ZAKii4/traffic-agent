@@ -292,3 +292,16 @@ def test_liste_jobs_par_api(api: TestClient, synthetic_video: Callable[..., Path
     assert len(body["items"]) == 1
     assert body["items"][0]["id"] in {job1, job2}
     assert body["items"][0]["total"] == 1
+
+
+def test_stats_par_api(api: TestClient, synthetic_video: Callable[..., Path]) -> None:
+    upload(api, synthetic_video("a.avi"), recorded_at="2026-12-22T08:00:00+01:00")
+    r = api.get("/api/v1/stats", params={"camera_id": "test-cam", "bucket": "hour"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    assert body["by_class"] == {"car": 1}
+    assert body["by_direction"] == {"in": 1}
+    assert body["by_line"] == {"milieu": 1}
+    assert body["by_camera"] == {"test-cam": 1}
+    assert body["series"] == [{"bucket_start": "2026-12-22T07:00:00Z", "count": 1}]

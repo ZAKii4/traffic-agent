@@ -8,12 +8,17 @@ sinon les statistiques compteraient deux fois les mêmes véhicules.
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from traffic_agent.storage.models import CrossingEvent, Job
+
+TimeBucketKind = Literal["hour", "day"]
+_BUCKET_SQL: dict[TimeBucketKind, str] = {"hour": "'hour'", "day": "'day'"}
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,40 @@ class EventPage:
     # Passages qui répondaient aux autres filtres mais dont l'heure réelle est inconnue :
     # exclus dès qu'une période est demandée.
     excluded_without_time: int
+
+
+@dataclass(frozen=True)
+class StatsFilters:
+    camera_id: str | None = None
+    line_id: str | None = None
+    direction: str | None = None
+    class_name: str | None = None
+    start: datetime | None = None  # inclus
+    end: datetime | None = None  # exclu
+    job_id: uuid.UUID | None = None
+    all_runs: bool = False
+    bucket: TimeBucketKind | None = None
+
+    @property
+    def has_period(self) -> bool:
+        return self.start is not None or self.end is not None
+
+
+@dataclass(frozen=True)
+class TimeBucket:
+    bucket_start: datetime
+    count: int
+
+
+@dataclass(frozen=True)
+class TrafficStats:
+    total: int
+    excluded_without_time: int
+    by_class: dict[str, int]
+    by_direction: dict[str, int]
+    by_line: dict[str, int]
+    by_camera: dict[str, int]
+    series: list[TimeBucket]
 
 
 def latest_done_jobs() -> Select[uuid.UUID]:
@@ -102,3 +141,84 @@ def list_events(session: Session, filters: EventFilters) -> EventPage:
     ).all()
     items = [EventRow(event, camera_id) for event, camera_id in rows]
     return EventPage(items=items, total=total, excluded_without_time=excluded)
+
+
+def _stats_base_query(
+    filters: StatsFilters,
+) -> Select[str, str, str, datetime | None, str]:
+    query = select(
+        CrossingEvent.class_name,
+        CrossingEvent.direction,
+        CrossingEvent.line_id,
+        CrossingEvent.occurred_at,
+        Job.camera_id,
+    ).join(Job, CrossingEvent.job_id == Job.id)
+    if filters.job_id is not None:
+        query = query.where(CrossingEvent.job_id == filters.job_id)
+    elif not filters.all_runs:
+        query = query.where(CrossingEvent.job_id.in_(latest_done_jobs()))
+    if filters.camera_id is not None:
+        query = query.where(Job.camera_id == filters.camera_id)
+    if filters.line_id is not None:
+        query = query.where(CrossingEvent.line_id == filters.line_id)
+    if filters.direction is not None:
+        query = query.where(CrossingEvent.direction == filters.direction)
+    if filters.class_name is not None:
+        query = query.where(CrossingEvent.class_name == filters.class_name)
+    return query
+
+
+def _group_counts(session: Session, col: ColumnElement[str]) -> dict[str, int]:
+    rows = session.execute(select(col, func.count()).group_by(col).order_by(col)).all()
+    return {str(key): int(count) for key, count in rows}
+
+
+def get_traffic_stats(session: Session, filters: StatsFilters) -> TrafficStats:
+    """Agrégations SQL sur les passages (dernier job terminé par vidéo par défaut)."""
+    query = _stats_base_query(filters)
+    excluded = 0
+    if filters.has_period:
+        excluded = (
+            session.scalar(
+                select(func.count()).select_from(
+                    query.where(CrossingEvent.occurred_at.is_(None)).subquery()
+                )
+            )
+            or 0
+        )
+        if filters.start is not None:
+            query = query.where(CrossingEvent.occurred_at >= filters.start)
+        if filters.end is not None:
+            query = query.where(CrossingEvent.occurred_at < filters.end)
+
+    sub = query.subquery()
+    by_class = _group_counts(session, sub.c.class_name)
+    by_direction = _group_counts(session, sub.c.direction)
+    by_line = _group_counts(session, sub.c.line_id)
+    by_camera = _group_counts(session, sub.c.camera_id)
+    total = sum(by_class.values())
+
+    series: list[TimeBucket] = []
+    if filters.bucket is not None:
+        bucket_col = func.date_trunc(
+            literal_column(_BUCKET_SQL[filters.bucket]),
+            sub.c.occurred_at,
+            literal_column("'UTC'"),
+        ).label("bucket_start")
+        bucket_rows = session.execute(
+            select(bucket_col, func.count())
+            .where(sub.c.occurred_at.is_not(None))
+            .group_by(text("bucket_start"))
+            .order_by(text("bucket_start"))
+        ).all()
+        series = [TimeBucket(bucket_start=ts, count=int(count)) for ts, count in bucket_rows]
+
+    return TrafficStats(
+        total=total,
+        excluded_without_time=excluded,
+        by_class=by_class,
+        by_direction=by_direction,
+        by_line=by_line,
+        by_camera=by_camera,
+        series=series,
+    )

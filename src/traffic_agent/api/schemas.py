@@ -135,3 +135,22 @@ class CameraOut(BaseModel):
 class CameraListOut(BaseModel):
     items: list[CameraOut]
     total: int
+
+
+class TimeBucketOut(BaseModel):
+    bucket_start: datetime = Field(description="Début de la tranche temporelle (UTC)")
+    count: int
+
+
+class TrafficStatsOut(BaseModel):
+    total: int = Field(description="Nombre total de passages correspondant aux filtres")
+    excluded_without_time: int = Field(
+        description="Passages exclus par le filtre de période faute d'heure réelle connue"
+    )
+    by_class: dict[str, int]
+    by_direction: dict[str, int]
+    by_line: dict[str, int]
+    by_camera: dict[str, int]
+    series: list[TimeBucketOut] = Field(
+        description="Série temporelle UTC si `bucket` est précisé (passages avec heure connue)"
+    )

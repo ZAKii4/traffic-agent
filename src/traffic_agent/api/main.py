@@ -9,7 +9,7 @@ from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep
 from traffic_agent.api.errors import register_error_handlers
 from traffic_agent.api.middleware import RequestContextMiddleware
 from traffic_agent.api.rate_limit import limiter
-from traffic_agent.api.routers import auth, cameras, count, events, videos
+from traffic_agent.api.routers import auth, cameras, count, events, stats, videos
 from traffic_agent.api.schemas import Health, ReadyOut
 from traffic_agent.logs import configure_logging
 from traffic_agent.services.queue import ArqJobQueue
@@ -51,6 +51,7 @@ app.include_router(count.router)
 app.include_router(videos.videos_router)
 app.include_router(videos.jobs_router)
 app.include_router(events.router)
+app.include_router(stats.router)
 
 
 @app.get("/health", response_model=Health, tags=["supervision"], summary="Le service répond")
