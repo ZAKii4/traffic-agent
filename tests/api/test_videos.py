@@ -103,3 +103,78 @@ def test_job_id_mal_forme(client: TestClient) -> None:
     app.dependency_overrides[get_session_factory] = no_database
     r = client.get("/api/v1/jobs/pas-un-uuid", headers={"Authorization": f"Bearer {token(client)}"})
     assert r.status_code == 422
+
+
+def test_liste_jobs_sans_jeton_refusee(client: TestClient) -> None:
+    assert client.get("/api/v1/jobs").status_code == 401
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"status": "inconnu"},
+        {"limit": "0"},
+        {"limit": "201"},
+        {"offset": "-1"},
+    ],
+)
+def test_liste_jobs_parametres_refuses(client: TestClient, params: dict[str, str]) -> None:
+    app.dependency_overrides[get_session_factory] = no_database
+    r = client.get(
+        "/api/v1/jobs", params=params, headers={"Authorization": f"Bearer {token(client)}"}
+    )
+    assert r.status_code == 422
+
+
+def test_liste_jobs_renvoie_page_serialisee(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import uuid
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+
+    from traffic_agent.api.routers import videos as videos_router
+    from traffic_agent.services.jobs import JobFilters, JobPage, JobSummary, LineTotal
+    from traffic_agent.storage.models import Job
+
+    job_id = uuid.uuid4()
+    now = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+    fake_job = Job(
+        id=job_id,
+        camera_id="demo-autoroute",
+        status="done",
+        video_sha256="a" * 64,
+        recorded_at=None,
+        frames_processed=100,
+        frames_total=100,
+        error=None,
+        created_at=now,
+        started_at=now,
+        finished_at=now,
+    )
+    captured: list[JobFilters] = []
+
+    def fake_list_jobs(_session: object, filters: JobFilters) -> JobPage:
+        captured.append(filters)
+        return JobPage(
+            items=[JobSummary(fake_job, [LineTotal("vers_camera", "in", "car", 5)])],
+            total=1,
+        )
+
+    app.dependency_overrides[get_session_factory] = lambda: lambda: nullcontext(object())
+    monkeypatch.setattr(videos_router, "list_jobs", fake_list_jobs)
+
+    r = client.get(
+        "/api/v1/jobs",
+        params={"camera_id": "demo-autoroute", "status": "done", "limit": "10", "offset": "0"},
+        headers={"Authorization": f"Bearer {token(client)}"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    assert body["limit"] == 10
+    assert body["offset"] == 0
+    assert body["items"][0]["id"] == str(job_id)
+    assert body["items"][0]["total"] == 5
+    assert body["items"][0]["progress"]["percent"] == 100.0
+    assert captured == [JobFilters(camera_id="demo-autoroute", status="done", limit=10, offset=0)]

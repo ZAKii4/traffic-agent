@@ -85,6 +85,13 @@ class JobOut(BaseModel):
     totals: list[LineTotalOut]
 
 
+class JobPageOut(BaseModel):
+    items: list[JobOut]
+    total: int = Field(description="Nombre de jobs correspondant aux filtres")
+    limit: int
+    offset: int
+
+
 class EventOut(BaseModel):
     id: int
     job_id: uuid.UUID

@@ -280,3 +280,15 @@ def test_la_video_en_file_porte_le_nom_du_job(
     assert str(queued_id) == job_id and camera_id == "test-cam"
     assert path == tmp_path / "uploads" / f"{job_id}.avi"
     assert path.exists()
+
+
+def test_liste_jobs_par_api(api: TestClient, synthetic_video: Callable[..., Path]) -> None:
+    job1 = upload(api, synthetic_video("a.avi")).json()["job_id"]
+    job2 = upload(api, synthetic_video("b.avi")).json()["job_id"]
+    r = api.get("/api/v1/jobs", params={"camera_id": "test-cam", "status": "done", "limit": "1"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 2
+    assert len(body["items"]) == 1
+    assert body["items"][0]["id"] in {job1, job2}
+    assert body["items"][0]["total"] == 1

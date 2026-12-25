@@ -6,6 +6,7 @@ la CLI et l'API produisent les mêmes passages pour la même vidéo.
 
 import math
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -42,6 +43,20 @@ class LineTotal:
 class JobSummary:
     job: Job
     totals: list[LineTotal]
+
+
+@dataclass(frozen=True)
+class JobFilters:
+    camera_id: str | None = None
+    status: str | None = None
+    limit: int = 50
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class JobPage:
+    items: list[JobSummary]
+    total: int
 
 
 def create_job(
@@ -202,3 +217,50 @@ def get_job_summary(session: Session, job_id: uuid.UUID) -> JobSummary | None:
         .order_by(CrossingEvent.line_id, CrossingEvent.direction, CrossingEvent.class_name)
     ).all()
     return JobSummary(job, [LineTotal(*row) for row in rows])
+
+
+def list_jobs(session: Session, filters: JobFilters) -> JobPage:
+    """Liste paginée des jobs (du plus récent au plus ancien), avec leurs totaux agrégés."""
+    query = select(Job)
+    if filters.camera_id is not None:
+        query = query.where(Job.camera_id == filters.camera_id)
+    if filters.status is not None:
+        query = query.where(Job.status == filters.status)
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    jobs = list(
+        session.scalars(
+            query.order_by(Job.created_at.desc(), Job.id.desc())
+            .limit(filters.limit)
+            .offset(filters.offset)
+        ).all()
+    )
+    if not jobs:
+        return JobPage(items=[], total=total)
+    job_ids = [job.id for job in jobs]
+    rows = session.execute(
+        select(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+            func.count(),
+        )
+        .where(CrossingEvent.job_id.in_(job_ids))
+        .group_by(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+        )
+        .order_by(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+        )
+    ).all()
+    totals_by_job: dict[uuid.UUID, list[LineTotal]] = defaultdict(list)
+    for job_id, line_id, direction, class_name, count in rows:
+        totals_by_job[job_id].append(LineTotal(line_id, direction, class_name, int(count)))
+    items = [JobSummary(job, totals_by_job.get(job.id, [])) for job in jobs]
+    return JobPage(items=items, total=total)

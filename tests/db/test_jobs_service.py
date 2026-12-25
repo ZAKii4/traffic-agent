@@ -11,7 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from traffic_agent.config import CameraConfig
-from traffic_agent.services.jobs import QueueFull, create_job, get_job_summary, process_job
+from traffic_agent.services.jobs import (
+    JobFilters,
+    QueueFull,
+    create_job,
+    get_job_summary,
+    list_jobs,
+    process_job,
+)
 from traffic_agent.storage.models import CrossingEvent, Job
 from traffic_agent.vision.detector import DetectorLike
 from traffic_agent.vision.pipeline import count_video
@@ -123,3 +130,65 @@ def test_resume_totaux_par_ligne_sens_et_classe(
     assert [(t.line_id, t.direction, t.class_name, t.count) for t in summary.totals] == [
         ("milieu", "in", "car", 1)
     ]
+
+
+def test_list_jobs_filtres_ordre_et_totaux(session_factory: sessionmaker[Session]) -> None:
+    t0 = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
+    with session_factory() as session:
+        ancien = Job(
+            camera_id="cam-a",
+            video_sha256="a" * 64,
+            status="done",
+            created_at=t0,
+            finished_at=t0 + timedelta(minutes=1),
+        )
+        ancien.events = [
+            CrossingEvent(
+                line_id="l1",
+                direction="in",
+                tracker_id=1,
+                class_name="car",
+                video_time_s=1.0,
+            ),
+            CrossingEvent(
+                line_id="l1",
+                direction="in",
+                tracker_id=2,
+                class_name="car",
+                video_time_s=2.0,
+            ),
+        ]
+        recent = Job(
+            camera_id="cam-a",
+            video_sha256="b" * 64,
+            status="failed",
+            error="erreur",
+            created_at=t0 + timedelta(hours=1),
+        )
+        autre_cam = Job(
+            camera_id="cam-b",
+            video_sha256="c" * 64,
+            status="done",
+            created_at=t0 + timedelta(hours=2),
+        )
+        session.add_all([ancien, recent, autre_cam])
+        session.commit()
+        ids = (ancien.id, recent.id, autre_cam.id)
+
+    with session_factory() as session:
+        tous = list_jobs(session, JobFilters())
+        assert tous.total == 3
+        assert [s.job.id for s in tous.items] == [ids[2], ids[1], ids[0]]
+        assert [(t.line_id, t.count) for t in tous.items[2].totals] == [("l1", 2)]
+
+        par_cam = list_jobs(session, JobFilters(camera_id="cam-a", status="done"))
+        assert par_cam.total == 1
+        assert [s.job.id for s in par_cam.items] == [ids[0]]
+
+        page = list_jobs(session, JobFilters(limit=1, offset=1))
+        assert page.total == 3
+        assert [s.job.id for s in page.items] == [ids[1]]
+
+        vide = list_jobs(session, JobFilters(camera_id="inconnue"))
+        assert vide.total == 0
+        assert vide.items == []
