@@ -54,3 +54,8 @@
 - [ ] Onglet « Statistiques & CSV » : KPIs, courbes temporelles / répartition par classe et export CSV
 - [ ] Onglet « Caméras & Lignes » : éditeur visuel de lignes et bloc YAML généré
 - [ ] `docker compose ps` montrant le service `ui` en `healthy` sur `127.0.0.1:8501`
+
+## Étape I-1 : moteur de règles & incidents
+- [ ] Migration Alembic `0002` appliquée (`incidents` dans `\dt`) et test d'alignement modèles/migrations vert
+- [ ] Swagger : routes `GET /api/v1/incidents` et `GET /api/v1/incidents/{id}`
+- [ ] Onglet « Alertes & Incidents » dans Streamlit : KPIs par sévérité, tableau filtrable et inspection JSON d'un incident

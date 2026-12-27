@@ -12,6 +12,8 @@ from traffic_agent.api.schemas import (
     CountResponse,
     EventPageOut,
     Health,
+    IncidentOut,
+    IncidentPageOut,
     JobOut,
     JobPageOut,
     ReadyOut,
@@ -259,3 +261,40 @@ class TrafficApiClient:
         r = self._client.get("/api/v1/stats", params=params, headers=self._headers())
         self._check(r)
         return TrafficStatsOut.model_validate(r.json())
+
+    def list_incidents(
+        self,
+        *,
+        camera_id: str | None = None,
+        rule_type: str | None = None,
+        severity: str | None = None,
+        vlm_status: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        job_id: str | None = None,
+        all_runs: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> IncidentPageOut:
+        params = _clean_params(
+            {
+                "camera_id": camera_id,
+                "rule_type": rule_type,
+                "severity": severity,
+                "vlm_status": vlm_status,
+                "start": start,
+                "end": end,
+                "job_id": job_id,
+                "all_runs": "true" if all_runs else "false",
+                "limit": limit,
+                "offset": offset,
+            }
+        )
+        r = self._client.get("/api/v1/incidents", params=params, headers=self._headers())
+        self._check(r)
+        return IncidentPageOut.model_validate(r.json())
+
+    def get_incident(self, incident_id: int) -> IncidentOut:
+        r = self._client.get(f"/api/v1/incidents/{incident_id}", headers=self._headers())
+        self._check(r)
+        return IncidentOut.model_validate(r.json())

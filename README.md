@@ -72,6 +72,7 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitée par le worker |
 | `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}` | Historique paginé des jobs (filtres caméra/statut) et détail d'un job (statut, progression, totaux) |
 | `GET /api/v1/events`, `GET /api/v1/events/export` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`), paginés ou exportés en CSV ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
+| `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}` | Incidents détectés par le moteur de règles (contre-sens, congestion, pic poids lourds, silence caméra) et champs prêts pour le VLM |
 | `GET /api/v1/stats` | Agrégations SQL par classe, sens, ligne, caméra et série temporelle UTC (`bucket=hour` ou `day`) |
 
 La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
@@ -93,7 +94,8 @@ uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.
 L'interface se connecte à l'API (`TA_API_URL`, `http://api:8000` dans Docker) et propose :
 supervision `/ready`, authentification JWT, comptage sur image avec boîtes dessinées, envoi de
 vidéos avec suivi de progression et historique des jobs, tableau de bord statistiques + export
-CSV, ainsi qu'un éditeur visuel de lignes de comptage exportant un bloc `cameras.yaml` validé.
+CSV, onglet Alertes & Incidents, ainsi qu'un éditeur visuel de lignes de comptage exportant un
+bloc `cameras.yaml` validé.
 
 ## Base de données
 

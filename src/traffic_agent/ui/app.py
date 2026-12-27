@@ -443,6 +443,79 @@ def _render_line_editor() -> None:
     )
 
 
+def _render_incidents_tab(api_url: str, token: str, cameras: list[CameraOut]) -> None:
+    st.subheader("Alertes & incidents détectés")
+    camera_ids = [c.id for c in cameras]
+
+    c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
+    cam = c1.selectbox("Caméra", ["Toutes", *camera_ids], key="inc_cam")
+    rule_type = c2.selectbox(
+        "Type de règle",
+        ["Tous", "wrong_way", "congestion", "heavy_vehicle_surge", "camera_silence"],
+        key="inc_rule",
+    )
+    severity = c3.selectbox("Sévérité", ["Toutes", "high", "medium", "low"], key="inc_sev")
+    all_runs = c4.checkbox("Doublons", value=False, key="inc_all_runs")
+
+    client = _client(api_url, token)
+    try:
+        page = client.list_incidents(
+            camera_id=None if cam == "Toutes" else cam,
+            rule_type=None if rule_type == "Tous" else rule_type,
+            severity=None if severity == "Toutes" else severity,
+            all_runs=all_runs,
+            limit=100,
+        )
+    except Exception as exc:
+        st.error(_format_error(exc))
+        return
+    finally:
+        client.close()
+
+    high_count = sum(1 for item in page.items if item.severity == "high")
+    med_count = sum(1 for item in page.items if item.severity == "medium")
+    vlm_done = sum(1 for item in page.items if item.vlm_status == "done")
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Total incidents", page.total)
+    k2.metric("Critiques (high)", high_count)
+    k3.metric("Moyens (medium)", med_count)
+    k4.metric("Analysés VLM", vlm_done)
+
+    if not page.items:
+        st.info("Aucun incident détecté pour ces filtres.")
+        return
+
+    rows = [
+        {
+            "ID": inc.id,
+            "Sévérité": inc.severity,
+            "Règle": inc.rule_type,
+            "Caméra": inc.camera_id,
+            "Temps vidéo (s)": round(inc.video_time_s, 2),
+            "Heure UTC": inc.occurred_at.isoformat() if inc.occurred_at else "",
+            "Résumé": inc.summary,
+            "VLM": inc.vlm_status,
+        }
+        for inc in page.items
+    ]
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+
+    selected_id = st.selectbox(
+        "Inspecter un incident",
+        [inc.id for inc in page.items],
+        key="inspect_incident_id",
+    )
+    chosen = next((inc for inc in page.items if inc.id == selected_id), None)
+    if chosen is not None:
+        st.markdown(f"**{chosen.summary}**")
+        st.json(chosen.details)
+        if chosen.vlm_summary:
+            st.success(f"Diagnostic VLM : {chosen.vlm_summary}")
+        else:
+            st.caption(f"Statut VLM : `{chosen.vlm_status}`")
+
+
 def _render_cameras_tab(cameras: list[CameraOut]) -> None:
     st.subheader("Caméras configurées")
     for cam in cameras:
@@ -480,11 +553,12 @@ def main() -> None:
     finally:
         client.close()
 
-    tab_image, tab_video, tab_stats, tab_cameras = st.tabs(
+    tab_image, tab_video, tab_stats, tab_incidents, tab_cameras = st.tabs(
         [
             "📸 Comptage image",
             "🎬 Vidéos & Jobs",
             "📊 Statistiques & CSV",
+            "🚨 Alertes & Incidents",
             "🎥 Caméras & Lignes",
         ]
     )
@@ -494,6 +568,8 @@ def main() -> None:
         _render_video_tab(api_url, token, cameras)
     with tab_stats:
         _render_analytics_tab(api_url, token, cameras)
+    with tab_incidents:
+        _render_incidents_tab(api_url, token, cameras)
     with tab_cameras:
         _render_cameras_tab(cameras)
 

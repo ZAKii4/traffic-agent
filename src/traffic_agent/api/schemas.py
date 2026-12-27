@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -153,4 +153,30 @@ class TrafficStatsOut(BaseModel):
     by_camera: dict[str, int]
     series: list[TimeBucketOut] = Field(
         description="Série temporelle UTC si `bucket` est précisé (passages avec heure connue)"
+    )
+
+
+class IncidentOut(BaseModel):
+    id: int
+    job_id: uuid.UUID
+    camera_id: str
+    rule_type: Literal["wrong_way", "congestion", "heavy_vehicle_surge", "camera_silence"]
+    severity: Literal["low", "medium", "high"]
+    video_time_s: float
+    occurred_at: datetime | None
+    summary: str
+    details: dict[str, Any]
+    frame_path: str | None
+    vlm_status: Literal["not_requested", "pending", "done", "failed"]
+    vlm_summary: str | None
+    created_at: datetime
+
+
+class IncidentPageOut(BaseModel):
+    items: list[IncidentOut]
+    total: int = Field(description="Nombre d'incidents correspondant aux filtres")
+    limit: int
+    offset: int
+    excluded_without_time: int = Field(
+        description="Incidents exclus par le filtre de période faute d'heure réelle connue"
     )

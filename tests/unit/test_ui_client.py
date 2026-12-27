@@ -125,6 +125,33 @@ def test_routes_principales_transmettent_jeton_et_filtres() -> None:
             )
         if req.url.path == "/api/v1/events/export":
             return httpx.Response(200, content=b"id,class_name\n1,car\n")
+        if req.url.path == "/api/v1/incidents":
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": 1,
+                            "job_id": job_id,
+                            "camera_id": "demo-autoroute",
+                            "rule_type": "wrong_way",
+                            "severity": "high",
+                            "video_time_s": 3.0,
+                            "occurred_at": None,
+                            "summary": "Contre-sens",
+                            "details": {},
+                            "frame_path": None,
+                            "vlm_status": "not_requested",
+                            "vlm_summary": None,
+                            "created_at": "2026-12-27T10:00:00Z",
+                        }
+                    ],
+                    "total": 1,
+                    "limit": 100,
+                    "offset": 0,
+                    "excluded_without_time": 0,
+                },
+            )
         return httpx.Response(404, content=json.dumps({"detail": "introuvable"}))
 
     client = make_client(handler)
@@ -134,6 +161,7 @@ def test_routes_principales_transmettent_jeton_et_filtres() -> None:
     assert client.list_jobs(camera_id="demo-autoroute", status="done", limit=20).total == 0
     assert client.get_stats(camera_id="demo-autoroute", bucket="hour").total == 4
     assert b"id,class_name" in client.export_events_csv(camera_id="demo-autoroute")
+    assert client.list_incidents(severity="high").total == 1
     assert (
         "GET",
         "/api/v1/stats",

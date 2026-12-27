@@ -320,3 +320,32 @@ def test_export_csv_par_api(api: TestClient, synthetic_video: Callable[..., Path
     assert len(rows) == 1  # déduplication par défaut
     assert rows[0]["camera_id"] == "test-cam"
     assert rows[0]["class_name"] == "car"
+
+
+def test_incidents_detectes_et_consultes_par_api(
+    api: TestClient,
+    synthetic_video: Callable[..., Path],
+    cameras_file: Path,
+    test_camera: CameraConfig,
+) -> None:
+    # Force expected_direction="out" alors que la voiture synthétique passe en "in" -> wrong_way.
+    updated = test_camera.model_copy(
+        update={
+            "lines": [test_camera.lines[0].model_copy(update={"expected_direction": "out"})],
+        }
+    )
+    cameras_file.write_text(yaml.safe_dump({"cameras": [updated.model_dump()]}), encoding="utf-8")
+
+    upload(api, synthetic_video("wrong.avi"), recorded_at="2026-12-27T08:00:00+01:00")
+    r = api.get("/api/v1/incidents", params={"camera_id": "test-cam", "rule_type": "wrong_way"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    incident_id = body["items"][0]["id"]
+    assert body["items"][0]["severity"] == "high"
+    assert body["items"][0]["vlm_status"] == "not_requested"
+
+    detail = api.get(f"/api/v1/incidents/{incident_id}")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == incident_id
+    assert api.get("/api/v1/incidents/999999").status_code == 404
