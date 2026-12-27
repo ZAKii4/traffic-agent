@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -30,6 +32,7 @@ DIRECTIONS = ("in", "out")
 INCIDENT_RULE_TYPES = ("wrong_way", "congestion", "heavy_vehicle_surge", "camera_silence")
 INCIDENT_SEVERITIES = ("low", "medium", "high")
 VLM_STATUSES = ("not_requested", "pending", "done", "failed")
+LAW_EMBEDDING_DIM = 384
 
 # Noms de contraintes explicites : des migrations Alembic stables et lisibles.
 NAMING_CONVENTION = {
@@ -139,3 +142,19 @@ class Incident(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     job: Mapped[Job] = relationship(back_populates="incidents")
+
+
+class LawChunk(Base):
+    """Extraits vectorisés du Code de la Route marocain (Loi 52-05) et Loi 09-08 (pgvector)."""
+
+    __tablename__ = "law_chunks"
+    __table_args__ = (UniqueConstraint("code_ref", "article"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code_ref: Mapped[str] = mapped_column(String(32), index=True)
+    article: Mapped[str] = mapped_column(String(128))
+    title: Mapped[str] = mapped_column(String(256))
+    category: Mapped[str] = mapped_column(String(64), index=True)
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(LAW_EMBEDDING_DIM))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

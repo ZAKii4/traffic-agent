@@ -1,0 +1,116 @@
+# Corpus réglementaire de référence pour l'Agent IA (étape H, RAG pgvector).
+# Sources : Code de la Route marocain (Loi n° 52-05 modifiée par la Loi n° 116-14)
+# et Loi n° 09-08 relative à la protection des personnes physiques à l'égard du
+# traitement des données à caractère personnel (CNDP).
+articles:
+  - code_ref: "Loi 52-05"
+    article: "Art. 184 (Contraventions de 1re classe)"
+    title: "Circulation en sens interdit, contre-sens et mise en danger"
+    category: "contre_sens"
+    content: >-
+      Constituent des contraventions de première classe punies d'une amende transactionnelle et
+      forfaitaire de 700 dirhams (et retrait de points sur le permis de conduire) notamment :
+      la circulation en sens interdit ou à contre-sens sur une chaussée à sens unique ou sur
+      autoroute, le non-respect de l'arrêt imposé par un feu rouge ou un panneau STOP, le
+      dépassement défectueux et le franchissement d'une ligne continue. En cas de conduite à
+      contre-sens sur autoroute, la mise en danger d'autrui aggrave la sanction.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 185 (Contraventions de 2e classe)"
+    title: "Arrêt ou stationnement dangereux, non-respect des voies et vitesse"
+    category: "congestion"
+    content: >-
+      Constituent des contraventions de deuxième classe punies d'une amende de 500 dirhams :
+      l'arrêt ou le stationnement dangereux ou gênant perturbant la fluidité du trafic sur la
+      chaussée ou la bande d'arrêt d'urgence, l'excès de vitesse compris entre 20 et 30 km/h
+      au-dessus de la limite autorisée, le non-respect de la priorité de passage et la
+      circulation sur des voies réservées sans autorisation.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 186 (Contraventions de 3e classe)"
+    title: "Infractions mineures de circulation et d'équipement"
+    category: "general"
+    content: >-
+      Constituent des contraventions de troisième classe punies d'une amende de 300 dirhams :
+      l'excès de vitesse inférieur à 20 km/h au-dessus de la vitesse maximale autorisée, le
+      défaut de ceinture de sécurité hors agglomération ou d'éclairage réglementaire mineur, et
+      les manquements légers aux règles de circulation ne mettant pas immédiatement autrui en
+      danger.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 184-187 (Excès de vitesse grave)"
+    title: "Grands excès de vitesse et retrait de points"
+    category: "vitesse"
+    content: >-
+      Tout dépassement de la vitesse maximale autorisée de 30 à moins de 50 km/h relève de la
+      première classe avec retrait de points. Au-delà de 50 km/h au-dessus de la limite
+      autorisée, l'infraction constitue un délit passible d'une amende judiciaire plus lourde,
+      d'une suspension du permis de conduire et d'un retrait majoré de points.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 46-55 (Poids lourds et transport de marchandises)"
+    title: "Circulation des camions, autobus, gabarit et restrictions urbaines"
+    category: "poids_lourds"
+    content: >-
+      Les véhicules lourds de transport de marchandises (camions, poids lourds) et de transport
+      en commun (bus, autocars) doivent respecter les limites de poids total autorisé en charge
+      (PTAC), de gabarit, les voies dédiées à droite sur autoroute ainsi que les arrêtés
+      municipaux de restriction horaire d'accès aux centres urbains aux heures de pointe afin
+      de limiter la congestion et les risques d'accidents.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 88-95 (Deux-roues motorisés et cyclistes)"
+    title: "Motos, scooters, vélos et obligations de sécurité"
+    category: "deux_roues"
+    content: >-
+      Les conducteurs et passagers de motocyclettes, cyclomoteurs et scooters (motos) ont
+      l'obligation de porter un casque homologué, de circuler avec des feux fonctionnels de
+      nuit et de respecter les couloirs de circulation et feux de signalisation. Les vélos
+      doivent circuler sur le bord droit de la chaussée ou les pistes cyclables lorsqu'elles
+      existent.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 190-206 (Constatation automatisée par vidéo et radars)"
+    title: "Constatation des infractions par appareils techniques homologués"
+    category: "video_surveillance"
+    content: >-
+      Les infractions au Code de la Route peuvent être constatées par des dispositifs
+      techniques automatisés homologués. Dans le cadre d'une plateforme d'analyse statistique
+      du trafic comme Traffic Agent, le comptage automatisé sert à l'aide à la décision, à la
+      gestion de la congestion et à la détection d'alertes (contre-sens, pic poids lourds) sans
+      verbalisation automatique directe.
+
+  - code_ref: "Loi 09-08"
+    article: "Art. 3 et Art. 4 (Licéité, finalité et proportionnalité)"
+    title: "Vidéosurveillance routière et minimisation des données personnelles"
+    category: "vie_privee"
+    content: >-
+      Au sens de la loi marocaine n° 09-08 relative à la protection des données personnelles
+      (CNDP), les images vidéo permettant d'identifier un visage ou une plaque
+      d'immatriculation constituent des données à caractère personnel. Leur traitement doit
+      répondre à une finalité déterminée, explicite et légitime (analyse statistique du trafic
+      et sécurité routière), respecter le principe de proportionnalité et limiter la durée de
+      conservation au strict nécessaire.
+
+  - code_ref: "Loi 09-08"
+    article: "Art. 12 et Art. 24 (Déclaration CNDP, anonymisation et sécurité)"
+    title: "Floutage irréversible des visages/plaques et suppression des vidéos brutes"
+    category: "vie_privee"
+    content: >-
+      Le responsable du traitement doit mettre en œuvre des mesures techniques et
+      organisationnelles appropriées (anonymisation irréversible par floutage des visages et
+      plaques d'immatriculation avant stockage d'images, suppression immédiate des vidéos
+      brutes après comptage, contrôle d'accès par authentification et journalisation
+      minimale) et accomplir les formalités de déclaration ou d'autorisation auprès de la CNDP
+      lorsque des données identifiantes sont traitées.
+
+  - code_ref: "Loi 52-05"
+    article: "Art. 92-99 (Sécurité autoroutière et gestion de congestion)"
+    title: "Règles spécifiques aux autoroutes et voies rapides"
+    category: "congestion"
+    content: >-
+      Sur autoroute et voies rapides, la marche arrière, le demi-tour, la traversée du
+      terre-plein central et la circulation sur la bande d'arrêt d'urgence sont strictement
+      interdits. En cas de ralentissement ou de congestion dense, les conducteurs doivent
+      adapter leur vitesse, maintenir une distance de sécurité suffisante et signaler tout
+      obstacle ou arrêt d'urgence.

@@ -28,6 +28,6 @@ def test_les_migrations_descendent_puis_remontent(
         command.downgrade(config, "base")
         assert set(inspect(connection).get_table_names()) == {"alembic_version"}
         command.upgrade(config, "head")
-        assert {"jobs", "crossing_events", "incidents"} <= set(
+        assert {"jobs", "crossing_events", "incidents", "law_chunks"} <= set(
             inspect(connection).get_table_names()
         )
