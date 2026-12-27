@@ -1,6 +1,9 @@
-"""Interface en ligne de commande : `count`, `extract`, `review-video` et `evaluate`."""
+"""Interface en ligne de commande : `count`, `extract`, `review-video`, `evaluate` et `ui`."""
 
 import json
+import os
+import subprocess
+import sys
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -160,3 +163,37 @@ def evaluate(
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+@app.command()
+def ui(
+    host: Annotated[str, typer.Option(help="Adresse d'écoute de l'interface")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port d'écoute")] = 8501,
+    api_url: Annotated[
+        str | None,
+        typer.Option(help="URL de l'API FastAPI (prioritaire sur TA_API_URL)"),
+    ] = None,
+) -> None:
+    """Lance l'interface web Streamlit (fonctionne en local comme dans Docker)."""
+    app_path = Path(__file__).resolve().parent / "ui" / "app.py"
+    env = os.environ.copy()
+    if api_url is not None:
+        env["TA_API_URL"] = api_url
+    command = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(app_path),
+        "--server.address",
+        host,
+        "--server.port",
+        str(port),
+        "--server.headless",
+        "true",
+        "--browser.gatherUsageStats",
+        "false",
+    ]
+    result = subprocess.run(command, env=env, check=False)
+    if result.returncode != 0:
+        raise typer.Exit(code=result.returncode)
