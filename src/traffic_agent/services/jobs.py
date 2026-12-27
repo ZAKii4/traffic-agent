@@ -17,7 +17,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from traffic_agent.config import CameraConfig
-from traffic_agent.storage.models import CrossingEvent, Job
+from traffic_agent.rules import evaluate_rules
+from traffic_agent.storage.models import CrossingEvent, Incident, Job
 from traffic_agent.vision.detector import DetectorLike
 from traffic_agent.vision.pipeline import count_video
 
@@ -177,6 +178,9 @@ def _run(
         processed = n
         save_progress(n)
 
+    raw_events = list(count_video(str(video_path), camera, detector, on_frame=on_frame))
+    video_duration_s = info.total_frames / info.fps if info.total_frames and info.fps else None
+    detected_incidents = evaluate_rules(raw_events, camera, video_duration_s=video_duration_s)
     events = [
         CrossingEvent(
             line_id=event.line_id,
@@ -186,18 +190,31 @@ def _run(
             video_time_s=event.video_time_s,
             occurred_at=occurred_at(recorded_at, event.video_time_s),
         )
-        for event in count_video(str(video_path), camera, detector, on_frame=on_frame)
+        for event in raw_events
+    ]
+    incidents = [
+        Incident(
+            camera_id=camera.id,
+            rule_type=inc.rule_type,
+            severity=inc.severity,
+            video_time_s=inc.video_time_s,
+            occurred_at=occurred_at(recorded_at, inc.video_time_s),
+            summary=inc.summary,
+            details=inc.details,
+        )
+        for inc in detected_incidents
     ]
     with session_factory() as session:
         job = session.get(Job, job_id)
         if job is None:
             raise LookupError(f"Job {job_id} introuvable")
         job.events.extend(events)
+        job.incidents.extend(incidents)
         job.frames_processed = processed
         job.status = "done"
         job.finished_at = datetime.now(UTC)
         session.commit()
-    log.info("job_termine", job_id=str(job_id), events=len(events))
+    log.info("job_termine", job_id=str(job_id), events=len(events), incidents=len(incidents))
 
 
 def get_job_summary(session: Session, job_id: uuid.UUID) -> JobSummary | None:

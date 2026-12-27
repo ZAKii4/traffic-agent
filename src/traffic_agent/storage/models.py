@@ -6,6 +6,7 @@ une donnée invalide est refusée même si elle n'arrive pas par l'API.
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -21,10 +22,14 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 JOB_STATUSES = ("pending", "running", "done", "failed")
 DIRECTIONS = ("in", "out")
+INCIDENT_RULE_TYPES = ("wrong_way", "congestion", "heavy_vehicle_surge", "camera_silence")
+INCIDENT_SEVERITIES = ("low", "medium", "high")
+VLM_STATUSES = ("not_requested", "pending", "done", "failed")
 
 # Noms de contraintes explicites : des migrations Alembic stables et lisibles.
 NAMING_CONVENTION = {
@@ -77,6 +82,9 @@ class Job(Base):
     events: Mapped[list["CrossingEvent"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", passive_deletes=True
     )
+    incidents: Mapped[list["Incident"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class CrossingEvent(Base):
@@ -100,3 +108,34 @@ class CrossingEvent(Base):
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
     job: Mapped[Job] = relationship(back_populates="events")
+
+
+class Incident(Base):
+    """Anomalie détectée par le moteur de règles (et enrichissable par le VLM, étape I)."""
+
+    __tablename__ = "incidents"
+    __table_args__ = (
+        CheckConstraint(_in_list("rule_type", INCIDENT_RULE_TYPES), name="rule_type"),
+        CheckConstraint(_in_list("severity", INCIDENT_SEVERITIES), name="severity"),
+        CheckConstraint(_in_list("vlm_status", VLM_STATUSES), name="vlm_status"),
+        CheckConstraint("video_time_s >= 0", name="video_time_s"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    camera_id: Mapped[str] = mapped_column(String(64), index=True)
+    rule_type: Mapped[str] = mapped_column(String(32))
+    severity: Mapped[str] = mapped_column(String(16))
+    video_time_s: Mapped[float] = mapped_column(Float)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    summary: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Champs réservés à la validation VLM asynchrone sur frame floutée (étape I-2).
+    frame_path: Mapped[str | None] = mapped_column(Text)
+    vlm_status: Mapped[str] = mapped_column(
+        String(16), default="not_requested", server_default="not_requested"
+    )
+    vlm_summary: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    job: Mapped[Job] = relationship(back_populates="incidents")
