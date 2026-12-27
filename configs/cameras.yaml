@@ -3,17 +3,24 @@ cameras:
     description: Video de demonstration supervision (autoroute, deux chaussees)
     stride: 1
     classes: [1, 2, 3, 5, 7]
+    rules:
+      congestion_window_s: 30
+      congestion_threshold: 15
+      heavy_vehicle_threshold: 5
+      silence_min_duration_s: 60
     lines:
       - id: vers_camera
         x1: 0.02
         y1: 0.75
         x2: 0.47
         y2: 0.75
+        expected_direction: in
       - id: s_eloigne
         x1: 0.48
         y1: 0.45
         x2: 0.90
         y2: 0.45
+        expected_direction: out
   # Passerelle de Lissasfa (Casablanca), de nuit, téléphone tenu à la main (vidéos de l'équipe,
   # 576x1024 après rotation). Réservée à la mesure de précision : lignes fixées le 23/12/2026
   # AVANT tout comptage, sans regarder de détection ; ne plus les modifier après les résultats.
