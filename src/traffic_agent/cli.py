@@ -197,3 +197,26 @@ def ui(
     result = subprocess.run(command, env=env, check=False)
     if result.returncode != 0:
         raise typer.Exit(code=result.returncode)
+
+
+@app.command("ingest-law")
+def ingest_law(
+    corpus: Annotated[
+        Path, typer.Option(exists=True, help="Fichier YAML du corpus réglementaire")
+    ] = Path("configs/moroccan_traffic_law.yaml"),
+) -> None:
+    """Vectorise et indexe le corpus juridique marocain dans PostgreSQL (pgvector)."""
+    from traffic_agent.agent import build_embedder, ingest_law_corpus, load_law_corpus
+    from traffic_agent.settings import AgentSettings, DatabaseSettings
+    from traffic_agent.storage.db import build_engine, build_session_factory
+
+    articles = load_law_corpus(corpus)
+    embedder = build_embedder(AgentSettings())
+    engine = build_engine(DatabaseSettings().database_url)
+    try:
+        sessions = build_session_factory(engine)
+        with sessions() as session:
+            count = ingest_law_corpus(session, articles, embedder)
+    finally:
+        engine.dispose()
+    typer.echo(f"{count} articles indexés dans law_chunks depuis {corpus}")

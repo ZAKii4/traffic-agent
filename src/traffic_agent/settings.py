@@ -66,7 +66,23 @@ class WorkerConfig(DetectorSettings, DatabaseSettings, JobSettings):
     """Paramètres du worker : sans secret d'API."""
 
 
-class Settings(DetectorSettings, DatabaseSettings, JobSettings):
+class AgentSettings(BaseSettings):
+    """Paramètres de l'Agent IA (RAG pgvector et fournisseur LLM optionnel, étape H)."""
+
+    model_config = SettingsConfigDict(env_prefix="TA_", env_file=".env", extra="ignore")
+
+    agent_law_corpus: str = "configs/moroccan_traffic_law.yaml"
+    agent_database_url: SecretStr | None = None
+    agent_llm_base_url: str | None = None
+    agent_llm_api_key: SecretStr | None = None
+    agent_llm_model: str = "gpt-4o-mini"
+    agent_embedding_base_url: str | None = None
+    agent_embedding_api_key: SecretStr | None = None
+    agent_embedding_model: str = "text-embedding-3-small"
+    agent_sql_timeout_ms: int = Field(default=5000, ge=500, le=30000)
+
+
+class Settings(DetectorSettings, DatabaseSettings, JobSettings, AgentSettings):
     """Paramètres de l'API."""
 
     jwt_secret: SecretStr

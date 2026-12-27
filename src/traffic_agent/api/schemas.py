@@ -180,3 +180,29 @@ class IncidentPageOut(BaseModel):
     excluded_without_time: int = Field(
         description="Incidents exclus par le filtre de période faute d'heure réelle connue"
     )
+
+
+class AgentAskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=1000, description="Question en langage naturel")
+    camera_id: str | None = Field(default=None, description="Filtrer sur une caméra précise")
+    start: datetime | None = Field(default=None, description="Début inclus, avec fuseau")
+    end: datetime | None = Field(default=None, description="Fin exclue, avec fuseau")
+    top_k_law: int = Field(default=3, ge=1, le=10, description="Nombre d'articles juridiques RAG")
+
+
+class LawSourceOut(BaseModel):
+    code_ref: str
+    article: str
+    title: str
+    category: str
+    content: str
+    similarity: float
+
+
+class AgentAskOut(BaseModel):
+    answer: str
+    intent: Literal["stats", "incidents", "law", "mixed"]
+    provider: str = Field(description="« local » sans LLM externe, ou nom du modèle configuré")
+    sql_used: str | None
+    data: dict[str, Any]
+    law_sources: list[LawSourceOut]
