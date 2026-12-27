@@ -152,6 +152,18 @@ def test_routes_principales_transmettent_jeton_et_filtres() -> None:
                     "excluded_without_time": 0,
                 },
             )
+        if req.url.path == "/api/v1/agent/ask":
+            return httpx.Response(
+                200,
+                json={
+                    "answer": "10 passages comptés.",
+                    "intent": "stats",
+                    "provider": "local",
+                    "sql_used": "SELECT COUNT(*) AS done_jobs FROM jobs WHERE status = 'done'",
+                    "data": {"stats": {"total": 10}},
+                    "law_sources": [],
+                },
+            )
         return httpx.Response(404, content=json.dumps({"detail": "introuvable"}))
 
     client = make_client(handler)
@@ -162,6 +174,7 @@ def test_routes_principales_transmettent_jeton_et_filtres() -> None:
     assert client.get_stats(camera_id="demo-autoroute", bucket="hour").total == 4
     assert b"id,class_name" in client.export_events_csv(camera_id="demo-autoroute")
     assert client.list_incidents(severity="high").total == 1
+    assert client.ask_agent("Bilan du trafic ?", camera_id="demo-autoroute").provider == "local"
     assert (
         "GET",
         "/api/v1/stats",

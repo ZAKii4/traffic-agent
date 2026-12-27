@@ -516,6 +516,92 @@ def _render_incidents_tab(api_url: str, token: str, cameras: list[CameraOut]) ->
             st.caption(f"Statut VLM : `{chosen.vlm_status}`")
 
 
+def _render_agent_tab(api_url: str, token: str, cameras: list[CameraOut]) -> None:
+    st.subheader("Assistant IA — Trafic & Code de la Route marocain")
+    st.caption(
+        "Combine statistiques SQL lecture seule, incidents détectés et recherche vectorielle "
+        "(pgvector) sur la Loi 52-05 et la Loi 09-08."
+    )
+    camera_ids = [c.id for c in cameras]
+    c1, c2 = st.columns([2, 1])
+    cam = c1.selectbox("Périmètre caméra", ["Toutes", *camera_ids], key="agent_cam")
+    top_k = int(c2.number_input("Sources juridiques (top-k)", min_value=1, max_value=10, value=3))
+
+    st.caption("Exemples rapides :")
+    presets = [
+        "Résume le trafic global par classe et par sens.",
+        "Quels incidents critiques ont été détectés ?",
+        "Quelle sanction prévoit la loi 52-05 pour circulation à contre-sens ?",
+        "Quelles obligations impose la loi 09-08 (CNDP) pour les visages et plaques ?",
+    ]
+    p_cols = st.columns(2)
+    chosen_preset: str | None = None
+    for idx, prompt in enumerate(presets):
+        if p_cols[idx % 2].button(prompt, key=f"agent_preset_{idx}", use_container_width=True):
+            chosen_preset = prompt
+
+    with st.form("agent_ask_form"):
+        question_input = st.text_area(
+            "Votre question",
+            placeholder=(
+                "Ex. : Combien de poids lourds sont passés et quelles règles s'appliquent ?"
+            ),
+            height=80,
+        ).strip()
+        ask_clicked = st.form_submit_button("Interroger l'Agent IA", type="primary")
+
+    question = chosen_preset or (question_input if ask_clicked else None)
+    if question:
+        client = _client(api_url, token)
+        try:
+            with st.spinner("Analyse SQL & recherche pgvector en cours..."):
+                res = client.ask_agent(
+                    question,
+                    camera_id=None if cam == "Toutes" else cam,
+                    top_k_law=top_k,
+                )
+        except Exception as exc:
+            st.error(_format_error(exc))
+        else:
+            history: list[dict[str, Any]] = list(st.session_state.get("agent_history", []))
+            history.insert(
+                0,
+                {
+                    "question": question,
+                    "answer": res.answer,
+                    "intent": res.intent,
+                    "provider": res.provider,
+                    "sql_used": res.sql_used,
+                    "data": res.data,
+                    "law_sources": [src.model_dump() for src in res.law_sources],
+                },
+            )
+            st.session_state["agent_history"] = history[:10]
+        finally:
+            client.close()
+
+    history_items: list[dict[str, Any]] = list(st.session_state.get("agent_history", []))
+    for idx, item in enumerate(history_items):
+        st.divider()
+        st.markdown(f"**Question :** {item['question']}")
+        st.caption(f"Intention : `{item['intent']}` | Fournisseur : `{item['provider']}`")
+        st.markdown(item["answer"])
+        if item["law_sources"]:
+            with st.expander(
+                f"Références juridiques ({len(item['law_sources'])})", expanded=idx == 0
+            ):
+                for src in item["law_sources"]:
+                    st.markdown(
+                        f"- **{src['code_ref']} — {src['article']}** "
+                        f"(*{src['title']}*, score `{src['similarity']:.2f}`)"
+                    )
+        if item["data"] or item["sql_used"]:
+            with st.expander("Données vérifiées & SQL lecture seule", expanded=False):
+                if item["sql_used"]:
+                    st.code(str(item["sql_used"]), language="sql")
+                st.json(item["data"])
+
+
 def _render_cameras_tab(cameras: list[CameraOut]) -> None:
     st.subheader("Caméras configurées")
     for cam in cameras:
@@ -553,12 +639,13 @@ def main() -> None:
     finally:
         client.close()
 
-    tab_image, tab_video, tab_stats, tab_incidents, tab_cameras = st.tabs(
+    tab_image, tab_video, tab_stats, tab_incidents, tab_agent, tab_cameras = st.tabs(
         [
             "📸 Comptage image",
             "🎬 Vidéos & Jobs",
             "📊 Statistiques & CSV",
             "🚨 Alertes & Incidents",
+            "🤖 Assistant IA",
             "🎥 Caméras & Lignes",
         ]
     )
@@ -570,6 +657,8 @@ def main() -> None:
         _render_analytics_tab(api_url, token, cameras)
     with tab_incidents:
         _render_incidents_tab(api_url, token, cameras)
+    with tab_agent:
+        _render_agent_tab(api_url, token, cameras)
     with tab_cameras:
         _render_cameras_tab(cameras)
 

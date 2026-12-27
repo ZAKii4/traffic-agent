@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from traffic_agent.api.schemas import (
+    AgentAskOut,
     CameraListOut,
     CameraOut,
     CountResponse,
@@ -298,3 +299,25 @@ class TrafficApiClient:
         r = self._client.get(f"/api/v1/incidents/{incident_id}", headers=self._headers())
         self._check(r)
         return IncidentOut.model_validate(r.json())
+
+    def ask_agent(
+        self,
+        question: str,
+        *,
+        camera_id: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        top_k_law: int = 3,
+    ) -> AgentAskOut:
+        payload = _clean_params(
+            {
+                "question": question,
+                "camera_id": camera_id,
+                "start": start,
+                "end": end,
+                "top_k_law": top_k_law,
+            }
+        )
+        r = self._client.post("/api/v1/agent/ask", json=payload, headers=self._headers())
+        self._check(r)
+        return AgentAskOut.model_validate(r.json())

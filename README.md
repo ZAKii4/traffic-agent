@@ -74,6 +74,7 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 | `GET /api/v1/events`, `GET /api/v1/events/export` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`), paginés ou exportés en CSV ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
 | `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}` | Incidents détectés par le moteur de règles (contre-sens, congestion, pic poids lourds, silence caméra) et champs prêts pour le VLM |
 | `GET /api/v1/stats` | Agrégations SQL par classe, sens, ligne, caméra et série temporelle UTC (`bucket=hour` ou `day`) |
+| `POST /api/v1/agent/ask` | Assistant IA : statistiques SQL lecture seule, incidents et RAG `pgvector` sur le Code de la Route marocain (Loi 52-05) et la Loi 09-08 |
 
 La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
 415 (format), 422 (caméra inconnue, vidéo illisible ou trop longue, date sans fuseau ou future),
@@ -94,8 +95,14 @@ uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.
 L'interface se connecte à l'API (`TA_API_URL`, `http://api:8000` dans Docker) et propose :
 supervision `/ready`, authentification JWT, comptage sur image avec boîtes dessinées, envoi de
 vidéos avec suivi de progression et historique des jobs, tableau de bord statistiques + export
-CSV, onglet Alertes & Incidents, ainsi qu'un éditeur visuel de lignes de comptage exportant un
-bloc `cameras.yaml` validé.
+CSV, onglet Alertes & Incidents, onglet Assistant IA (SQL lecture seule + RAG Code de la Route),
+ainsi qu'un éditeur visuel de lignes de comptage exportant un bloc `cameras.yaml` validé.
+
+Pour pré-indexer le corpus juridique dans PostgreSQL (`pgvector`) :
+
+```bash
+uv run traffic-agent ingest-law
+```
 
 ## Base de données
 
