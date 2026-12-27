@@ -112,4 +112,16 @@ réglage.
 - Les lignes ont été ajustées sur la vidéo qui sert à mesurer l'erreur. Le 10 / 10 est une
   référence de non-régression, **pas une estimation de la précision** sur une autre vidéo.
 - Une seule vidéo courte, 10 franchissements : ni nuit, ni pluie, ni trafic marocain.
-- La référence n'est pas encore automatisée (test `slow` à écrire).
+- La référence est automatisée via `tests/db/test_videos_real.py` (`make test-slow`).
+
+## Évaluation RAG juridique `pgvector` (27/12/2026, étape H)
+
+- **Objectif :** mesurer le rappel de la recherche vectorielle `pgvector` sur le corpus marocain
+  (`configs/moroccan_traffic_law.yaml`, 10 articles Loi 52-05 et Loi 09-08) en mode local
+  (`HashEmbedder`, dimension 384, distance cosinus).
+- **Banc automatisé (`tests/db/test_agent_eval.py`) :** 6 questions couvrant 6 catégories
+  distinctes (`contre_sens`, `congestion`, `vitesse`, `poids_lourds`, `deux_roues`, `vie_privee`).
+- **Résultat :** **6 / 6 (100 % Recall@3)** sur PostgreSQL 16 (`pgvector/pgvector:pg16`).
+- **Limite :** petit corpus structuré (10 articles) et embeddings lexicaux/sous-lexicaux locaux ;
+  un test avec des formulations plus éloignées et un modèle dense (Ollama / OpenAI) reste à mener
+  si le corpus s'agrandit.

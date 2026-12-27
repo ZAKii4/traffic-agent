@@ -104,6 +104,10 @@ Pour pré-indexer le corpus juridique dans PostgreSQL (`pgvector`) :
 uv run traffic-agent ingest-law
 ```
 
+Voir aussi [docs/privacy.md](docs/privacy.md) (conformité loi 09-08 / CNDP),
+[ADR 0006](docs/adr/0006-agent-ia-pgvector-sql-lecture-seule.md) (Agent IA) et
+[ADR 0007](docs/adr/0007-moteur-de-regles-et-contrat-incidents-vlm.md) (règles & incidents).
+
 ## Base de données
 
 PostgreSQL 16 (image `pgvector/pgvector:pg16`), SQLAlchemy 2 et migrations Alembic
