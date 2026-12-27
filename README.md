@@ -6,12 +6,13 @@ Plateforme d'analyse du trafic routier à partir de vidéos : détection (YOLO26
 
 ## Démarrage
 
-Avec Docker (API, worker, PostgreSQL, Redis) :
+Avec Docker (API, worker, interface Streamlit, PostgreSQL, Redis) :
 
 ```bash
 cp .env.example .env    # puis remplir TA_JWT_SECRET (≥ 32 caractères), TA_API_PASSWORD, POSTGRES_PASSWORD
 make up                 # télécharge les poids (vérifiés), construit l'image, démarre tout
-open http://127.0.0.1:8000/docs
+open http://127.0.0.1:8000/docs   # API Swagger
+open http://127.0.0.1:8501        # Interface Streamlit
 ```
 
 Sans Docker, en ligne de commande :
@@ -25,10 +26,10 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 
 ## Docker
 
-Une seule image (`docker/api.Dockerfile`) sert à l'API, au worker et aux migrations
-([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md)). Elle ne contient aucun poids de
-modèle (`models/` est monté en lecture seule) et tourne sans privilèges. Seule l'API est exposée,
-sur `127.0.0.1:8000`.
+Une seule image (`docker/api.Dockerfile`) sert à l'API, au worker, aux migrations et à
+l'interface Streamlit ([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md)). Elle ne
+contient aucun poids de modèle (`models/` est monté en lecture seule) et tourne sans privilèges.
+Seules l'API (`127.0.0.1:8000`) et l'interface Streamlit (`127.0.0.1:8501`) sont exposées.
 
 | Commande | Rôle |
 | --- | --- |
@@ -82,6 +83,17 @@ injoignable. Si le worker s'arrête brutalement, il passe au redémarrage le job
 Essai réel (Mac M4, MPS, API et worker séparés) : la vidéo de démo envoyée par l'API donne les
 10 mêmes passages que la CLI, en 13 s pour 538 images ; envoi accepté en 0,2 s et `/health`
 toujours sous 2 ms pendant le traitement.
+
+## Interface Streamlit
+
+```bash
+uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.0.0.1:8501
+```
+
+L'interface se connecte à l'API (`TA_API_URL`, `http://api:8000` dans Docker) et propose :
+supervision `/ready`, authentification JWT, comptage sur image avec boîtes dessinées, envoi de
+vidéos avec suivi de progression et historique des jobs, tableau de bord statistiques + export
+CSV, ainsi qu'un éditeur visuel de lignes de comptage exportant un bloc `cameras.yaml` validé.
 
 ## Base de données
 

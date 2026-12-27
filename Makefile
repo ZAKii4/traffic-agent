@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker \
+.PHONY: install lint typecheck test db-up db-down redis-up redis-down test-db migrate models test-slow extract worker ui \
 	docker-build up down logs
 
 # PostgreSQL local (même image que la CI et la production), sur le port 5433 : un PostgreSQL
@@ -55,6 +55,10 @@ redis-down:
 worker:
 	uv run arq traffic_agent.worker.WorkerSettings
 
+# Interface web Streamlit (étape F), connectée à l'API locale.
+ui:
+	uv run traffic-agent ui
+
 # Applique les migrations sur la base de développement (TA_DATABASE_URL).
 migrate:
 	uv run alembic upgrade head
@@ -104,9 +108,10 @@ docker-build:
 up: models
 	docker compose up -d --build --wait
 	@echo "API prête : http://127.0.0.1:$${TA_API_PORT:-8000}/docs"
+	@echo "Interface Streamlit : http://127.0.0.1:$${TA_UI_PORT:-8501}"
 
 down:
 	docker compose down
 
 logs:
-	docker compose logs -f api worker
+	docker compose logs -f api worker ui

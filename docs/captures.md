@@ -46,3 +46,11 @@
 - [ ] Comptage de la démo dans le conteneur : les 10 lignes et « Total : 10 franchissements »
 - [ ] Swagger servi par le conteneur, avec `/ready` dans la section « supervision »
 - [ ] CI : jobs `quality` et `docker` verts
+
+## Étape F : interface Streamlit
+- [ ] Barre latérale Streamlit : badges `/ready` verts (modèle, PostgreSQL, Redis) et connexion JWT
+- [ ] Onglet « Comptage image » : image originale et image annotée côte à côte avec totaux par classe
+- [ ] Onglet « Vidéos & Jobs » : envoi de vidéo, suivi de progression et historique des jobs
+- [ ] Onglet « Statistiques & CSV » : KPIs, courbes temporelles / répartition par classe et export CSV
+- [ ] Onglet « Caméras & Lignes » : éditeur visuel de lignes et bloc YAML généré
+- [ ] `docker compose ps` montrant le service `ui` en `healthy` sur `127.0.0.1:8501`

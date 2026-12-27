@@ -15,7 +15,7 @@ param(
     [ValidateSet(
         "help", "install", "lint", "typecheck", "test", "check",
         "db-up", "db-down", "redis-up", "redis-down",
-        "test-db", "test-slow", "migrate", "worker",
+        "test-db", "test-slow", "migrate", "worker", "ui",
         "models", "up", "down", "logs"
     )]
     [string]$Task = "help"
@@ -123,7 +123,7 @@ function Start-RedisLocal {
 switch ($Task) {
     "help" {
         Write-Host "Usage : .\scripts\dev.ps1 <tâche>"
-        Write-Host "Tâches : install, lint, typecheck, test, check, db-up, db-down, redis-up, redis-down, test-db, test-slow, migrate, worker, models, up, down, logs"
+        Write-Host "Tâches : install, lint, typecheck, test, check, db-up, db-down, redis-up, redis-down, test-db, test-slow, migrate, worker, ui, models, up, down, logs"
     }
     "install" {
         Invoke-Checked { uv sync }
@@ -178,6 +178,9 @@ switch ($Task) {
     "worker" {
         Invoke-Checked { uv run arq traffic_agent.worker.WorkerSettings }
     }
+    "ui" {
+        Invoke-Checked { uv run traffic-agent ui }
+    }
     "models" {
         Ensure-Models
     }
@@ -185,12 +188,14 @@ switch ($Task) {
         Ensure-Models
         Invoke-Checked { docker compose up -d --build --wait }
         $port = if ($env:TA_API_PORT) { $env:TA_API_PORT } else { "8000" }
+        $uiPort = if ($env:TA_UI_PORT) { $env:TA_UI_PORT } else { "8501" }
         Write-Host "API prête : http://127.0.0.1:$port/docs"
+        Write-Host "Interface Streamlit : http://127.0.0.1:$uiPort"
     }
     "down" {
         Invoke-Checked { docker compose down }
     }
     "logs" {
-        Invoke-Checked { docker compose logs -f api worker }
+        Invoke-Checked { docker compose logs -f api worker ui }
     }
 }

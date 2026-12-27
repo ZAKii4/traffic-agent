@@ -1,6 +1,7 @@
 # Application complète : `make up` (ou `docker compose up -d --build`), puis
-# http://127.0.0.1:8000/docs. Prérequis : `.env` (voir .env.example) et `make models`.
-# Seule l'API est exposée, et seulement sur la machine locale ; PostgreSQL et Redis restent
+# http://127.0.0.1:8000/docs (API) et http://127.0.0.1:8501 (Streamlit).
+# Prérequis : `.env` (voir .env.example) et `make models`.
+# Seules l'API et l'interface Streamlit sont exposées localement ; PostgreSQL et Redis restent
 # sur le réseau interne de Compose.
 name: traffic-agent
 
@@ -86,6 +87,30 @@ services:
       migrate:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+
+  # Interface web Streamlit (étape F), connectée à l'API sur le réseau interne.
+  ui:
+    <<: *app
+    command: ["traffic-agent", "ui", "--host", "0.0.0.0", "--port", "8501"]
+    environment:
+      TA_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${TA_UI_PORT:-8501}:8501"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:
