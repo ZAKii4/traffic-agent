@@ -85,18 +85,28 @@ function Ensure-Models {
 }
 
 function Start-PostgresLocal {
-    docker start $DbContainer 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    $existing = @(docker ps -a --filter "name=^/${DbContainer}$" --format "{{.Names}}")
+    if ($existing -contains $DbContainer) {
+        Invoke-Checked { docker start $DbContainer | Out-Null }
+    }
+    else {
         Invoke-Checked {
             docker run -d --name $DbContainer `
                 -e POSTGRES_USER=traffic -e POSTGRES_PASSWORD=traffic-test -e POSTGRES_DB=traffic_test `
                 -p "127.0.0.1:${DbPort}:5432" $DbImage | Out-Null
         }
     }
-    while ($true) {
-        docker exec $DbContainer pg_isready -U traffic -d traffic_test 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 1
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        while ($true) {
+            docker exec $DbContainer pg_isready -U traffic -d traffic_test 2>&1 | Out-Null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 1
+        }
+    }
+    finally {
+        $ErrorActionPreference = $prevPref
     }
     $exists = docker exec $DbContainer psql -U traffic -d traffic_test -tAc "SELECT 1 FROM pg_database WHERE datname = 'traffic'"
     if (($exists | Out-String).Trim() -ne "1") {
@@ -106,16 +116,26 @@ function Start-PostgresLocal {
 }
 
 function Start-RedisLocal {
-    docker start $RedisContainer 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    $existing = @(docker ps -a --filter "name=^/${RedisContainer}$" --format "{{.Names}}")
+    if ($existing -contains $RedisContainer) {
+        Invoke-Checked { docker start $RedisContainer | Out-Null }
+    }
+    else {
         Invoke-Checked {
             docker run -d --name $RedisContainer -p "127.0.0.1:${RedisPort}:6379" $RedisImage | Out-Null
         }
     }
-    while ($true) {
-        docker exec $RedisContainer redis-cli ping 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 1
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        while ($true) {
+            docker exec $RedisContainer redis-cli ping 2>&1 | Out-Null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 1
+        }
+    }
+    finally {
+        $ErrorActionPreference = $prevPref
     }
     Write-Host "Redis prêt sur 127.0.0.1:$RedisPort"
 }
