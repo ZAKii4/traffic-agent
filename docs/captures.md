@@ -34,6 +34,7 @@
 - [ ] Extrait de `manifest.csv`
 - [ ] Sortie de `make test-slow` (3 tests)
 - [ ] Page de comptage manuel (`traffic-agent manual-count`) en cours de comptage, avec le zoom
+- [ ] Page de marquage des taxis (`traffic-agent mark-taxis`) sur un taxi
 - [ ] Extrait de la fiche de vérité terrain produite (`data/ground_truth/maroc_0X_prenom.yaml`)
 
 ## Étape C : worker et file

@@ -108,7 +108,7 @@ class SheetStore:
     @classmethod
     def open(cls, folder: Path, sheet: CountSheet) -> "SheetStore":
         """Reprend la fiche existante de cette personne, ou en commence une vide."""
-        stem = f"{Path(sheet.video).stem}_{_slug(sheet.counted_by)}"
+        stem = sheet_stem(sheet.video, sheet.counted_by)
         passages_path, truth_path = folder / f"{stem}.passages.json", folder / f"{stem}.yaml"
         if passages_path.exists():
             saved = CountSheet.model_validate_json(passages_path.read_text(encoding="utf-8"))
@@ -126,16 +126,23 @@ class SheetStore:
         with self._lock:
             draft = self.sheet.model_copy(deep=True)
             yield draft
-            _write(self.passages_path, draft.model_dump_json(indent=2))
+            write_atomic(self.passages_path, draft.model_dump_json(indent=2))
             if draft.complete:
                 truth = draft.to_ground_truth().model_dump()
-                _write(self.truth_path, yaml.safe_dump(truth, allow_unicode=True, sort_keys=False))
+                write_atomic(
+                    self.truth_path, yaml.safe_dump(truth, allow_unicode=True, sort_keys=False)
+                )
             else:
                 self.truth_path.unlink(missing_ok=True)
             self.sheet = draft
 
 
-def _slug(name: str) -> str:
+def sheet_stem(video: str, counted_by: str) -> str:
+    """Début du nom des fichiers d'une personne pour une vidéo."""
+    return f"{Path(video).stem}_{slug(counted_by)}"
+
+
+def slug(name: str) -> str:
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")
     if not slug:
@@ -143,7 +150,7 @@ def _slug(name: str) -> str:
     return slug
 
 
-def _write(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str) -> None:
     """Écrit à côté puis remplace : jamais de fichier à moitié écrit."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")

@@ -43,6 +43,21 @@ commande reprend le comptage. Touches : `v` voiture, `m` moto, `p` poids lourd, 
 `t` triporteur ou autre, espace pour la pause, flèches pour avancer image par image, retour arrière
 pour annuler, `d` pour signaler un doute, `z` pour zoomer.
 
+## Marquer les taxis (après le comptage)
+
+```bash
+uv run traffic-agent mark-taxis --video data/test_maroc/comptage/maroc_02_lignes.mp4 \
+    --counted-by Prenom
+```
+
+La page montre une par une les « voiture » de sa propre fiche, en boucle autour du passage :
+`t` taxi, `v` voiture, `d` douteux, flèches pour revenir ou avancer, espace pour figer l'image.
+Aucune prédiction n'est affichée. La commande refuse un comptage non terminé et ne lit que la
+fiche de la personne indiquée : chacun marque les siens sans voir les réponses de l'autre.
+
+La fiche de comptage n'est pas modifiée. Les réponses vont dans `maroc_02_prenom.taxis.json`, et
+une copie de la fiche telle qu'elle était au premier lancement est gardée dans `origine/`.
+
 ## Comment compter
 
 - Un véhicule compte **quand le bas de ses roues franchit la ligne jaune**, à l'intérieur du

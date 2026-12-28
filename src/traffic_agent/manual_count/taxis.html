@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Taxi ou voiture ?</title>
+<style>
+  :root { color-scheme: dark; --bg:#14171a; --panel:#1e2328; --line:#343b42; --text:#e8eaed;
+          --muted:#9aa4ae; --accent:#4cd08a; --taxi:#ff6b5e; --warn:#f2b84b; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-columns:minmax(0,1fr) 340px;
+         background:var(--bg); color:var(--text); font:15px/1.45 system-ui,sans-serif; }
+  #stage { display:flex; align-items:center; justify-content:center; min-width:0; overflow:hidden; }
+  #frame { position:relative; overflow:hidden; }
+  video { position:absolute; max-width:none; }
+  aside { background:var(--panel); border-left:1px solid var(--line); padding:16px;
+          display:flex; flex-direction:column; gap:14px; overflow-y:auto; }
+  h1 { font-size:17px; margin:0; } .muted { color:var(--muted); font-size:13px; }
+  #where { font-size:22px; font-variant-numeric:tabular-nums; }
+  button { font:inherit; color:inherit; background:#2a3138; border:1px solid var(--line);
+           border-radius:6px; padding:10px 12px; cursor:pointer; text-align:left; }
+  button:hover { border-color:var(--muted); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  button[aria-pressed=true] { border-color:currentColor; }
+  button[data-mark=taxi][aria-pressed=true] { color:var(--taxi); }
+  button[data-mark=voiture][aria-pressed=true] { color:var(--accent); }
+  button[data-mark=douteux][aria-pressed=true] { color:var(--warn); }
+  #answers { display:grid; gap:8px; } .row { display:flex; gap:8px; } .row button { flex:1; }
+  kbd { font:600 13px ui-monospace,monospace; background:#0f1214; border:1px solid var(--line);
+        border-radius:4px; padding:2px 7px; margin-right:6px; }
+  #near { color:var(--warn); font-size:14px; min-height:42px; }
+  progress { width:100%; accent-color:var(--accent); }
+  #status { font-size:13px; overflow-wrap:anywhere; } #status.error { color:#ff8a80; font-weight:600; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="frame"><video id="video" src="/video" preload="auto" muted playsinline></video></div></div>
+<aside>
+  <div><h1>Taxi ou voiture ?</h1><div class="muted" id="who"></div></div>
+  <div><div id="where"></div><div class="muted" id="line"></div></div>
+  <div id="near"></div>
+  <div id="answers">
+    <button data-mark="taxi"><kbd>t</kbd>Taxi</button>
+    <button data-mark="voiture"><kbd>v</kbd>Voiture</button>
+    <button data-mark="douteux"><kbd>d</kbd>Douteux</button>
+  </div>
+  <div class="row"><button id="prev"><kbd>←</kbd>Précédent</button><button id="next"><kbd>→</kbd>Suivant</button></div>
+  <button id="todo"><kbd>n</kbd>Prochain sans réponse</button>
+  <div class="muted"><kbd>espace</kbd>arrêt sur l'image du passage, ou lecture en boucle<br>
+    <kbd>↑</kbd><kbd>↓</kbd>une image en arrière ou en avant</div>
+  <progress id="bar" value="0"></progress>
+  <div id="totals" class="muted"></div>
+  <div id="status" role="status"></div>
+</aside>
+<script>
+const $ = id => document.getElementById(id), video = $("video");
+const BEFORE = 1.4, AFTER = 1.2, VIEW_W = 0.5, UP = 0.22, DOWN = 0.10;  // extrait montré
+let state, index = 0, looping = true, queue = Promise.resolve();
+const car = () => state.cars[index];
+
+function show(i) {
+  index = Math.min(state.cars.length - 1, Math.max(0, i)); looping = true; render();
+  video.currentTime = Math.max(0, car().time_s - BEFORE); video.play().catch(() => {});
+}
+function render() {
+  const p = car(), g = state.geometry[p.line_id], done = Object.keys(state.marks).length;
+  $("who").textContent = `${state.video}, compté par ${state.counted_by}`;
+  $("where").textContent = `${index + 1} / ${state.cars.length}  à ${p.time_s.toFixed(1)} s`;
+  $("line").textContent = `Le véhicule qui franchit ${p.line_id}` + (p.doubtful ? " (signalé douteux au comptage)" : "");
+  const near = state.passages.filter(q => q.id !== p.id && q.line_id === p.line_id && Math.abs(q.time_s - p.time_s) < 1)
+    .sort((a, b) => a.time_s - b.time_s);
+  $("near").textContent = near.length ? "Attention, passages proches sur cette ligne : " + near.map(q =>
+    `${q.vehicle} ${Math.abs(q.time_s - p.time_s).toFixed(1)} s ${q.time_s < p.time_s ? "avant" : "après"}`).join(", ") : "";
+  document.querySelectorAll("[data-mark]").forEach(b =>
+    b.setAttribute("aria-pressed", state.marks[p.id] === b.dataset.mark));
+  const n = m => Object.values(state.marks).filter(x => x === m).length;
+  $("bar").max = state.cars.length; $("bar").value = done;
+  $("totals").textContent = `${done} sur ${state.cars.length} : ${n("taxi")} taxis, ${n("voiture")} voitures, ${n("douteux")} douteux`;
+  $("status").className = "";
+  $("status").textContent = done === state.cars.length ? `Terminé. Réponses : ${state.file}` : "";
+  // Fenêtre autour de la ligne, sans sortir de l'image.
+  const cut = VIEW_W, x = Math.min(1 - cut, Math.max(0, (g.x1 + g.x2) / 2 - cut / 2));
+  const h = UP + DOWN, y = Math.min(1 - h, Math.max(0, (g.y1 + g.y2) / 2 - UP));
+  const {clientWidth: W, clientHeight: H} = $("stage"), vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw) return;
+  const scale = Math.min(W / (cut * vw), H / (h * vh));
+  Object.assign($("frame").style, {width: `${cut * vw * scale}px`, height: `${h * vh * scale}px`});
+  Object.assign(video.style, {width: `${vw * scale}px`, height: `${vh * scale}px`,
+    left: `${-x * vw * scale}px`, top: `${-y * vh * scale}px`});
+}
+function nextTodo(from) {
+  const n = state.cars.length;
+  for (let k = 0; k < n; k++) { const i = (from + k) % n; if (!state.marks[state.cars[i].id]) return i; }
+  return -1;
+}
+function answer(mark) {
+  const p = car(), at = index;
+  queue = queue.then(async () => {
+    const r = await fetch(`/api/marks/${p.id}`, {method: "PUT",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({mark})});
+    if (!r.ok) throw new Error(`réponse ${r.status}`);
+    state = await r.json();
+    if (index !== at) return render();
+    const todo = nextTodo(at + 1); todo < 0 ? render() : show(todo);
+  }).catch(e => { $("status").className = "error"; $("status").textContent =
+    `NON ENREGISTRÉ (${e.message}). Vérifiez que la commande tourne encore, puis répondez à nouveau.`; });
+}
+function freeze() { if (looping) { looping = false; video.pause(); video.currentTime = car().time_s; }
+  else { looping = true; video.play(); } }
+function step(n) { looping = false; video.pause(); video.currentTime += n / state.fps; }
+const KEYS = {t: () => answer("taxi"), v: () => answer("voiture"), d: () => answer("douteux"),
+  arrowleft: () => show(index - 1), arrowright: () => show(index + 1), " ": freeze,
+  arrowup: () => step(-1), arrowdown: () => step(1), n: () => { const i = nextTodo(index + 1); if (i >= 0) show(i); }};
+document.addEventListener("keydown", e => {
+  if (!state || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase(), action = KEYS[key];
+  if (!action) return;
+  e.preventDefault(); if (!e.repeat || key.startsWith("arrow")) action();
+});
+document.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.blur(); });
+document.querySelectorAll("[data-mark]").forEach(b => { b.onclick = () => answer(b.dataset.mark); });
+$("prev").onclick = KEYS.arrowleft; $("next").onclick = KEYS.arrowright; $("todo").onclick = KEYS.n;
+(function tick() {
+  if (state && looping && (video.ended || video.currentTime > car().time_s + AFTER)) {
+    video.currentTime = Math.max(0, car().time_s - BEFORE); video.play().catch(() => {});
+  }
+  requestAnimationFrame(tick);
+})();
+window.onresize = () => state && render();
+video.onerror = () => { $("status").className = "error"; $("status").textContent = "Vidéo illisible dans ce navigateur."; };
+const ready = new Promise(r => { video.readyState ? r() : video.onloadedmetadata = r; });
+Promise.all([fetch("/api/state").then(r => r.json()), ready]).then(([s]) => {
+  state = s; video.playbackRate = 0.5;
+  if (!state.cars.length) { $("where").textContent = "Aucune voiture dans cette fiche."; state = null; return; }
+  show(Math.max(0, nextTodo(0)));
+});
+</script>
+</body>
+</html>

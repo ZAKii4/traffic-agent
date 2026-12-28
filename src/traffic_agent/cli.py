@@ -4,12 +4,15 @@ import json
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
 from traffic_agent.config import load_config
 from traffic_agent.settings import DetectorSettings, PrivacySettings
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 app = typer.Typer(help="Agent de surveillance routière : comptage de véhicules.")
 
@@ -147,11 +150,6 @@ def manual_count(
     open_page: Annotated[bool, typer.Option("--open/--no-open", help="Ouvre le navigateur")] = True,
 ) -> None:
     """Compte à la main, au clavier, dans une page locale : aucune détection n'est affichée."""
-    import threading
-    import webbrowser
-
-    import uvicorn
-
     from traffic_agent.manual_count import server
     from traffic_agent.manual_count.sheet import CountSheet, SheetStore
 
@@ -178,8 +176,45 @@ def manual_count(
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     page = server.create_app(store, video, fps, [geometry[line_id] for line_id in lines])
+    _serve_page("Comptage manuel", page, port, open_page)
+
+
+@app.command("mark-taxis")
+def mark_taxis(
+    video: Annotated[Path, typer.Option(exists=True, help="Vidéo utilisée pour `manual-count`")],
+    counted_by: Annotated[str, typer.Option(help="Personne dont on revoit la fiche (la sienne)")],
+    output_dir: Annotated[Path, typer.Option(help="Dossier des fiches")] = Path(
+        "data/ground_truth"
+    ),
+    config: Annotated[Path, typer.Option(exists=True)] = Path("configs/cameras.yaml"),
+    port: Annotated[int, typer.Option(help="Port local")] = 8766,
+    open_page: Annotated[bool, typer.Option("--open/--no-open", help="Ouvre le navigateur")] = True,
+) -> None:
+    """Après `manual-count` : dit, pour chaque « voiture » de sa fiche, si c'était un taxi."""
+    from traffic_agent.manual_count import server
+    from traffic_agent.manual_count.taxis import TaxiStore, create_taxi_app
+
+    name = video.stem.removesuffix("_lignes") + video.suffix
+    try:
+        store = TaxiStore.open(output_dir, name, counted_by)
+        fps = server.video_fps(video)
+    except (ValueError, FileNotFoundError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    lines = load_config(config).camera(store.count.camera_id).lines
+    page = create_taxi_app(store, video, fps, lines)
+    _serve_page("Marquage des taxis", page, port, open_page)
+
+
+def _serve_page(title: str, page: "FastAPI", port: int, open_page: bool) -> None:
+    """Sert une page sur la machine locale seulement (la vidéo est une donnée personnelle)."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
     url = f"http://127.0.0.1:{port}/"
-    typer.echo(f"Comptage manuel : {url}  (Ctrl+C pour arrêter, tout est enregistré)")
+    typer.echo(f"{title} : {url}  (Ctrl+C pour arrêter, tout est enregistré)")
     if open_page:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     uvicorn.run(page, host="127.0.0.1", port=port, log_level="warning")

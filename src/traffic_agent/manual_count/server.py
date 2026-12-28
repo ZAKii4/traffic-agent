@@ -42,9 +42,24 @@ def video_fps(video: Path) -> float:
         capture.release()
 
 
-def create_app(store: SheetStore, video: Path, fps: float, geometry: list[LineConfig]) -> FastAPI:
-    app = FastAPI(title="Comptage manuel", docs_url=None, redoc_url=None, openapi_url=None)
+def local_app(title: str, page: Path, video: Path) -> FastAPI:
+    """Application locale : une page et la vidéo, lisible par morceaux."""
+    app = FastAPI(title=title, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.get("/")
+    def page_file() -> FileResponse:
+        return FileResponse(page, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+    @app.get("/video")
+    def video_file() -> FileResponse:
+        return FileResponse(video, media_type="video/mp4")
+
+    return app
+
+
+def create_app(store: SheetStore, video: Path, fps: float, geometry: list[LineConfig]) -> FastAPI:
+    app = local_app("Comptage manuel", PAGE, video)
 
     def state() -> dict[str, Any]:
         return {
@@ -53,14 +68,6 @@ def create_app(store: SheetStore, video: Path, fps: float, geometry: list[LineCo
             "fps": fps,
             "truth_file": str(store.truth_path) if store.sheet.complete else None,
         }
-
-    @app.get("/")
-    def page() -> FileResponse:
-        return FileResponse(PAGE, media_type="text/html", headers={"Cache-Control": "no-store"})
-
-    @app.get("/video")
-    def video_file() -> FileResponse:
-        return FileResponse(video, media_type="video/mp4")
 
     @app.get("/api/state")
     def read_state() -> dict[str, Any]:
