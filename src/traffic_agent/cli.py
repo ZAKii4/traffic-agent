@@ -1,4 +1,4 @@
-"""Interface en ligne de commande : `count`, `extract`, `review-video` et `evaluate`."""
+"""Interface en ligne de commande : comptage, extraction, relecture, évaluation."""
 
 import json
 from collections import Counter
@@ -129,6 +129,60 @@ def review_video(
     fps, frames = review_frames(video, camera_config.lines)
     count = write_review_video(frames, fps, output)
     typer.echo(f"{count} images ({count / fps:.1f} s) -> {output}")
+
+
+@app.command("manual-count")
+def manual_count(
+    video: Annotated[Path, typer.Option(exists=True, help="Vidéo produite par `review-video`")],
+    camera: Annotated[str, typer.Option(help="Caméra dont les lignes sont tracées")],
+    line: Annotated[
+        list[str], typer.Option(help="Ligne et sens à compter, ex. vers_camera:in (répétable)")
+    ],
+    counted_by: Annotated[str, typer.Option(help="Personne qui compte (une fiche par personne)")],
+    output_dir: Annotated[Path, typer.Option(help="Dossier des fiches")] = Path(
+        "data/ground_truth"
+    ),
+    config: Annotated[Path, typer.Option(exists=True)] = Path("configs/cameras.yaml"),
+    port: Annotated[int, typer.Option(help="Port local")] = 8765,
+    open_page: Annotated[bool, typer.Option("--open/--no-open", help="Ouvre le navigateur")] = True,
+) -> None:
+    """Compte à la main, au clavier, dans une page locale : aucune détection n'est affichée."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from traffic_agent.manual_count import server
+    from traffic_agent.manual_count.sheet import CountSheet, SheetStore
+
+    geometry = {ln.id: ln for ln in load_config(config).camera(camera).lines}
+    lines: dict[str, str] = {}
+    for spec in line:
+        line_id, _, direction = spec.partition(":")
+        if line_id not in geometry or direction not in ("in", "out"):
+            raise typer.BadParameter(f"{spec} (attendu : ligne:in ou ligne:out)")
+        lines[line_id] = direction
+    sheet = CountSheet.model_validate(
+        {
+            # `review-video` ajoute « _lignes » au nom de la vidéo d'origine (protocole).
+            "video": video.stem.removesuffix("_lignes") + video.suffix,
+            "camera_id": camera,
+            "counted_by": counted_by,
+            "lines": lines,
+        }
+    )
+    try:
+        store = SheetStore.open(output_dir, sheet)
+        fps = server.video_fps(video)
+    except (ValueError, FileExistsError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    page = server.create_app(store, video, fps, [geometry[line_id] for line_id in lines])
+    url = f"http://127.0.0.1:{port}/"
+    typer.echo(f"Comptage manuel : {url}  (Ctrl+C pour arrêter, tout est enregistré)")
+    if open_page:
+        threading.Timer(1.0, webbrowser.open, [url]).start()
+    uvicorn.run(page, host="127.0.0.1", port=port, log_level="warning")
 
 
 @app.command()

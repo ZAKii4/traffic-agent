@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Comptage manuel</title>
+<style>
+  :root { color-scheme: dark; --bg:#14171a; --panel:#1e2328; --line:#343b42; --text:#e8eaed;
+          --muted:#9aa4ae; --accent:#4cd08a; --warn:#f2b84b; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-columns:minmax(0,1fr) 400px;
+         background:var(--bg); color:var(--text); font:15px/1.45 system-ui,sans-serif; }
+  #stage { display:flex; align-items:center; justify-content:center; overflow:hidden; min-width:0; }
+  #frame { position:relative; overflow:hidden; }
+  #zoomable { position:relative; }
+  video { display:block; width:100%; height:100%; }
+  svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  svg line { stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; }
+  #flash { position:absolute; left:50%; top:12%; transform:translateX(-50%); padding:6px 16px;
+           border-radius:6px; background:var(--accent); color:#08150e; font-weight:600;
+           font-size:20px; opacity:0; transition:opacity .5s; white-space:nowrap; }
+  #flash.on { opacity:1; transition:none; }
+  aside { background:var(--panel); border-left:1px solid var(--line); padding:16px;
+          display:flex; flex-direction:column; gap:14px; overflow-y:auto; }
+  h1 { font-size:17px; margin:0; } .muted { color:var(--muted); font-size:13px; }
+  button { font:inherit; color:inherit; background:#2a3138; border:1px solid var(--line);
+           border-radius:6px; padding:6px 10px; cursor:pointer; }
+  button:hover { border-color:var(--muted); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible {
+    outline:2px solid var(--accent); outline-offset:1px; }
+  button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  #lines button { flex:1; }
+  #time { font-size:26px; font-variant-numeric:tabular-nums; }
+  #seek { width:100%; accent-color:var(--accent); }
+  #totals { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; }
+  #totals b { font-size:19px; text-align:right; font-variant-numeric:tabular-nums; }
+  kbd { font:600 13px ui-monospace,monospace; background:#0f1214; border:1px solid var(--line);
+        border-radius:4px; padding:2px 7px; }
+  #list { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:6px;
+          min-height:140px; flex:1; overflow-y:auto; }
+  #list li { display:flex; gap:6px; align-items:center; padding:4px 8px;
+             border-bottom:1px solid var(--line); }
+  #list .go { flex:1; text-align:left; background:none; border:none; padding:2px; }
+  #list .doubt { color:var(--warn); }
+  #list .small { padding:1px 8px; font-size:13px; }
+  textarea { width:100%; min-height:56px; font:inherit; color:inherit; background:#0f1214;
+             border:1px solid var(--line); border-radius:6px; padding:8px; resize:vertical; }
+  #status { font-size:13px; } #status.error { color:#ff8a80; font-weight:600; }
+  summary { cursor:pointer; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:8px 0 0; font-size:13px; }
+  dd { margin:0; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="frame">
+  <div id="zoomable"><video id="video" src="/video" preload="auto" muted playsinline></video>
+    <svg viewBox="0 0 1 1" preserveAspectRatio="none"><line id="active"></line></svg></div>
+  <div id="flash" aria-live="polite"></div>
+</div></div>
+<aside>
+  <div><h1 id="title"></h1><div class="muted" id="who"></div></div>
+  <div class="row" id="lines" role="group" aria-label="Ligne à compter"></div>
+  <div class="row"><span id="time">0.0 s</span>
+    <button id="play">Lecture</button><button id="zoom" aria-pressed="false">Zoom</button></div>
+  <input id="seek" type="range" min="0" value="0" step="0.01" aria-label="Position dans la vidéo">
+  <div class="row" id="speeds" role="group" aria-label="Vitesse"></div>
+  <div id="totals"></div>
+  <ul id="list" aria-label="Passages de la ligne"></ul>
+  <label class="muted">Notes générales<textarea id="notes"></textarea></label>
+  <button id="done"></button>
+  <div id="status" role="status"></div>
+  <details><summary>Raccourcis</summary><dl>
+    <dt><kbd>espace</kbd></dt><dd>lecture ou pause</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>une image (avec Maj : 5 secondes)</dd>
+    <dt><kbd>1</kbd> à <kbd>4</kbd></dt><dd>vitesse 0,25 / 0,5 / 0,75 / 1</dd>
+    <dt><kbd>retour arrière</kbd></dt><dd>annule la dernière saisie de cette ligne</dd>
+    <dt><kbd>d</kbd></dt><dd>dernière saisie douteuse (ou plus)</dd>
+    <dt><kbd>z</kbd></dt><dd>zoom sur la ligne</dd>
+  </dl></details>
+</aside>
+<script>
+const VEHICLES = [["v","voiture","Voiture, taxi, camionnette"],["m","moto","Moto, scooter"],
+  ["p","poids_lourd","Camion, bus, autocar"],["b","velo","Vélo"],
+  ["t","autre","Triporteur, autre (non compté)"]];
+const SPEEDS = [0.25, 0.5, 0.75, 1];
+const $ = id => document.getElementById(id), video = $("video");
+let state, line, zoomed = false, queue = Promise.resolve();
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props); node.append(...children);
+  return node;
+}
+// Les requêtes partent une par une : deux frappes rapides restent dans l'ordre.
+function send(method, url, body) {
+  queue = queue.then(async () => {
+    const target = typeof url === "function" ? url() : url;
+    if (!target) return;
+    const r = await fetch(target, {method, headers: {"Content-Type": "application/json"},
+      body: body === undefined ? undefined : JSON.stringify(body)});
+    if (!r.ok) throw new Error(`réponse ${r.status}`);
+    state = await r.json(); render();
+  }).catch(e => { video.pause(); $("status").className = "error";
+    $("status").textContent = `NON ENREGISTRÉ (${e.message}). Vérifiez que la commande tourne `
+      + "encore dans le terminal, puis refaites la dernière saisie."; });
+  return queue;
+}
+const mine = () => state.sheet.passages.filter(p => p.line_id === line);
+const last = () => mine().reduce((a, p) => !a || p.id > a.id ? p : a, null);
+
+function render() {
+  const s = state.sheet, geometry = state.geometry.find(g => g.id === line);
+  $("title").textContent = s.video; $("who").textContent = `Compté par ${s.counted_by}`;
+  $("lines").replaceChildren(...Object.keys(s.lines).map(id => {
+    const b = el("button", {textContent: (s.done.includes(id) ? "✓ " : "") + id,
+      onclick: () => choose(id)});
+    b.setAttribute("aria-pressed", id === line); return b; }));
+  for (const k of ["x1","y1","x2","y2"]) $("active").setAttribute(k, geometry[k]);
+  const passages = mine();
+  $("totals").replaceChildren(...VEHICLES.flatMap(([key, id, label]) => [el("kbd", {textContent: key}),
+    el("span", {textContent: label}),
+    el("b", {textContent: passages.filter(p => p.vehicle === id).length})]));
+  $("list").replaceChildren(...passages.sort((a, b) => b.time_s - a.time_s).map(p => el("li", {},
+    el("button", {className: "go" + (p.doubtful ? " doubt" : ""), title: "Revoir ce passage",
+      textContent: `${p.time_s.toFixed(1)} s   ${p.vehicle}${p.doubtful ? " (douteux)" : ""}`,
+      onclick: () => { video.pause(); video.currentTime = Math.max(0, p.time_s - 1); }}),
+    el("button", {className: "small", textContent: "?", title: "Douteux",
+      onclick: () => send("POST", `/api/passages/${p.id}/doubtful`)}),
+    el("button", {className: "small", textContent: "×", title: "Supprimer",
+      onclick: () => send("DELETE", `/api/passages/${p.id}`)}))));
+  const finished = s.done.includes(line);
+  $("done").textContent = finished ? `Rouvrir ${line}` : `J'ai fini de compter ${line}`;
+  $("status").className = "";
+  $("status").textContent = state.truth_file ? `Fiche terminée : ${state.truth_file}`
+    : `Enregistré. Lignes terminées : ${s.done.length} sur ${Object.keys(s.lines).length}.`;
+  zoomTo(geometry);
+}
+function zoomTo(g) {
+  const z = $("zoomable").style;
+  // À l'échelle 2, on voit une moitié d'image : centrée sur la ligne sans sortir du cadre, pour
+  // que la ligne reste visible en entier.
+  const start = c => Math.min(0.5, Math.max(0, c - 0.25)) * 200;
+  z.transformOrigin = `${start((g.x1 + g.x2) / 2)}% ${start((g.y1 + g.y2) / 2)}%`;
+  z.transform = zoomed ? "scale(2)" : "none";
+  $("zoom").setAttribute("aria-pressed", zoomed);
+}
+function choose(id) { if (id === line) return; line = id; video.pause(); video.currentTime = 0; render(); }
+function flash(text) { const f = $("flash"); f.textContent = text; f.classList.add("on");
+  setTimeout(() => f.classList.remove("on"), 250); }
+function toggle() { video.paused ? video.play() : video.pause(); }
+function speed(v) { video.playbackRate = v; [...$("speeds").children].forEach((b, i) =>
+  b.setAttribute("aria-pressed", SPEEDS[i] === v)); }
+function step(n) { video.pause();
+  video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + n)); }
+function resize() {
+  const {clientWidth: w, clientHeight: h} = $("stage"), ratio = video.videoWidth / video.videoHeight;
+  if (!ratio) return;
+  const width = Math.min(w, h * ratio);
+  for (const id of ["frame", "zoomable"]) Object.assign($(id).style,
+    {width: `${width}px`, height: `${width / ratio}px`});
+}
+document.addEventListener("keydown", e => {
+  if (!state || e.target === $("notes") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase(), vehicle = VEHICLES.find(v => v[0] === key);
+  if (key === "arrowleft" || key === "arrowright") {
+    e.preventDefault();
+    return step((key === "arrowleft" ? -1 : 1) * (e.shiftKey ? 5 : 1 / state.fps));
+  }
+  if (e.repeat) return;  // touche maintenue : un seul véhicule
+  if (vehicle) { flash(vehicle[1]);
+    send("POST", "/api/passages", {line_id: line, vehicle: vehicle[1], time_s: video.currentTime}); }
+  else if (key === " ") { e.preventDefault(); toggle(); }
+  else if (key === "backspace") { e.preventDefault(); flash("annulé");
+    send("DELETE", () => last() && `/api/passages/${last().id}`); }
+  else if (key === "d") send("POST", () => last() && `/api/passages/${last().id}/doubtful`);
+  else if (key === "z") { zoomed = !zoomed; render(); }
+  else if (/^Digit[1-4]$/.test(e.code)) speed(SPEEDS[e.code.slice(5) - 1]);
+});
+// Un bouton cliqué ne garde pas le focus : la barre d'espace doit toujours piloter la vidéo.
+document.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.blur(); });
+$("play").onclick = toggle;
+$("zoom").onclick = () => { zoomed = !zoomed; render(); };
+$("seek").oninput = e => { video.currentTime = e.target.value; };
+$("seek").onchange = e => e.target.blur();
+$("notes").onchange = e => send("PUT", "/api/notes", {notes: e.target.value});
+$("done").onclick = () => send("PUT", `/api/lines/${encodeURIComponent(line)}/done`,
+  {done: !state.sheet.done.includes(line)});
+video.onplay = () => { $("play").textContent = "Pause"; };
+video.onpause = () => { $("play").textContent = "Lecture"; };
+video.onloadedmetadata = () => { $("seek").max = video.duration; resize(); };
+video.onerror = () => { $("status").className = "error";
+  $("status").textContent = "Vidéo illisible dans ce navigateur."; };
+window.onresize = resize;
+(function tick() { $("time").textContent = `${video.currentTime.toFixed(1)} s`;
+  if (document.activeElement !== $("seek")) $("seek").value = video.currentTime;
+  requestAnimationFrame(tick); })();
+$("speeds").append(...SPEEDS.map(v => el("button", {textContent: `${v}×`.replace(".", ","),
+  onclick: () => speed(v)})));
+fetch("/api/state").then(r => r.json()).then(s => { state = s; line = Object.keys(s.sheet.lines)[0];
+  $("notes").value = s.sheet.notes; speed(0.5); render(); resize(); });
+</script>
+</body>
+</html>
