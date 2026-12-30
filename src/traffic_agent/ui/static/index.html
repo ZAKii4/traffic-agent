@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Traffic Agent — Analyse du trafic routier</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <!-- Notification toast -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- ==================== ÉCRAN DE CONNEXION ==================== -->
+    <section id="login-screen" class="login-screen">
+      <div class="login-card">
+        <div class="login-brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 17l4-10h8l4 10" />
+              <circle cx="8" cy="17" r="2" />
+              <circle cx="16" cy="17" r="2" />
+              <path d="M6 12h12" />
+            </svg>
+          </div>
+          <div>
+            <h1>Traffic Agent</h1>
+            <p class="login-subtitle">Plateforme intelligente d'analyse du trafic routier</p>
+          </div>
+        </div>
+
+        <p class="login-pitch">
+          Importez une photo ou une vidéo de route : l'IA compte automatiquement les véhicules,
+          détecte les anomalies et répond à vos questions réglementaires.
+        </p>
+
+        <form id="login-form" class="login-form" novalidate>
+          <div class="field">
+            <label for="login-username">Identifiant</label>
+            <input
+              id="login-username"
+              name="username"
+              type="text"
+              value="admin"
+              autocomplete="username"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="login-password">Mot de passe</label>
+            <div class="password-wrap">
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                placeholder="Entrez votre mot de passe"
+                autocomplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                id="toggle-password"
+                class="icon-btn"
+                aria-label="Afficher ou masquer le mot de passe"
+              >
+                👁
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error" class="alert-banner alert-error hidden"></div>
+
+          <button type="submit" id="login-submit" class="btn btn-primary btn-full">
+            Se connecter
+          </button>
+        </form>
+
+        <div class="login-footer">
+          <span id="login-status-pill" class="status-pill status-neutral">
+            <span class="dot"></span> Vérification du serveur...
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== APPLICATION PRINCIPALE ==================== -->
+    <div id="app-shell" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="sidebar-brand">
+            <div class="brand-icon brand-icon-sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 17l4-10h8l4 10" />
+                <circle cx="8" cy="17" r="2" />
+                <circle cx="16" cy="17" r="2" />
+                <path d="M6 12h12" />
+              </svg>
+            </div>
+            <div>
+              <div class="sidebar-title">Traffic Agent</div>
+              <div id="sidebar-status" class="sidebar-status">
+                <span class="dot"></span> Système prêt
+              </div>
+            </div>
+          </div>
+
+          <nav class="nav" aria-label="Navigation principale">
+            <button type="button" class="nav-item active" data-view="dashboard">
+              <span class="nav-icon">📊</span>
+              <span>Tableau de bord</span>
+            </button>
+            <button type="button" class="nav-item" data-view="analyze">
+              <span class="nav-icon">🎬</span>
+              <span>Analyser</span>
+            </button>
+            <button type="button" class="nav-item" data-view="alerts">
+              <span class="nav-icon">🚨</span>
+              <span>Alertes</span>
+              <span id="nav-alerts-badge" class="nav-badge hidden">0</span>
+            </button>
+            <button type="button" class="nav-item" data-view="assistant">
+              <span class="nav-icon">🤖</span>
+              <span>Assistant IA</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+          <button type="button" class="nav-item nav-item-subtle" data-view="cameras">
+            <span class="nav-icon">📷</span>
+            <span>Caméras</span>
+          </button>
+
+          <div class="user-card">
+            <div class="user-avatar" id="user-avatar">A</div>
+            <div class="user-meta">
+              <div class="user-name" id="user-name">admin</div>
+              <div class="user-role">Connecté</div>
+            </div>
+            <button type="button" id="logout-btn" class="btn-ghost" title="Se déconnecter">
+              Quitter
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <!-- ========== VUE 1 : TABLEAU DE BORD ========== -->
+        <section id="view-dashboard" class="view">
+          <header class="page-header">
+            <div>
+              <h2>Tableau de bord</h2>
+              <p class="page-subtitle">Vue d'ensemble du trafic routier analysé</p>
+            </div>
+            <div class="header-actions">
+              <button type="button" id="btn-export-csv" class="btn btn-secondary">
+                ⬇ Exporter CSV
+              </button>
+              <button type="button" class="btn btn-primary" data-goto="analyze">
+                + Nouvelle analyse
+              </button>
+            </div>
+          </header>
+
+          <!-- Filtres simples -->
+          <div class="filter-bar">
+            <div class="filter-group">
+              <label for="dash-camera">Caméra</label>
+              <select id="dash-camera">
+                <option value="">Toutes les caméras</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="dash-bucket">Courbe temporelle</label>
+              <select id="dash-bucket">
+                <option value="hour">Par heure</option>
+                <option value="day">Par jour</option>
+              </select>
+            </div>
+            <button type="button" id="dash-refresh" class="btn btn-secondary btn-sm">
+              ↻ Actualiser
+            </button>
+          </div>
+
+          <!-- Guide de démarrage affiché si 0 donnée -->
+          <div id="dash-onboarding" class="onboarding-card hidden">
+            <div class="onboarding-header">
+              <h3>Bienvenue sur Traffic Agent 👋</h3>
+              <p>Aucune analyse n'a encore été enregistrée. Démarrez en 3 étapes simples :</p>
+            </div>
+            <div class="onboarding-steps">
+              <div class="step-box">
+                <span class="step-num">1</span>
+                <h4>Importez une photo ou vidéo</h4>
+                <p>Choisissez une image de route pour un test immédiat ou une vidéo complète.</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">2</span>
+                <h4>L'IA compte automatiquement</h4>
+                <p>Voitures, camions, bus, motos et vélos sont comptés par sens de circulation.</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">3</span>
+                <h4>Explorez & interrogez l'IA</h4>
+                <p>Consultez vos graphiques, alertes de sécurité et le Code de la Route marocain.</p>
+              </div>
+            </div>
+            <div class="onboarding-actions">
+              <button type="button" class="btn btn-primary" data-goto="analyze">
+                📷 Tester sur une photo maintenant
+              </button>
+              <button type="button" class="btn btn-secondary" data-goto="assistant">
+                🤖 Essayer l'Assistant IA
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Cartes KPI -->
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-icon kpi-blue">🚗</div>
+              <div>
+                <div class="kpi-label">Véhicules comptés</div>
+                <div id="kpi-total" class="kpi-value">0</div>
+              </div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-icon kpi-emerald">⇄</div>
+              <div>
+                <div class="kpi-label">Entrants / Sortants</div>
+                <div id="kpi-directions" class="kpi-value">0 / 0</div>
+              </div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-icon kpi-indigo">🎞</div>
+              <div>
+                <div class="kpi-label">Analyses vidéo</div>
+                <div id="kpi-jobs" class="kpi-value">0</div>
+              </div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-icon kpi-rose">🚨</div>
+              <div>
+                <div class="kpi-label">Alertes détectées</div>
+                <div id="kpi-alerts" class="kpi-value">0</div>
+              </div>
+            </article>
+          </div>
+
+          <!-- 2 Graphiques -->
+          <div class="charts-grid">
+            <article class="card">
+              <div class="card-head">
+                <h3>Répartition par type de véhicule</h3>
+                <span class="card-hint">Voitures, camions, bus, motos, vélos</span>
+              </div>
+              <div id="chart-classes" class="chart-box"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <h3 id="chart-secondary-title">Flux par axe de circulation</h3>
+                <span id="chart-secondary-hint" class="card-hint">Volume par ligne de comptage</span>
+              </div>
+              <div id="chart-secondary" class="chart-box"></div>
+            </article>
+          </div>
+
+          <!-- Dernières analyses -->
+          <article class="card">
+            <div class="card-head">
+              <h3>Dernières analyses vidéo</h3>
+              <button type="button" class="link-btn" data-goto="analyze">
+                Voir tout →
+              </button>
+            </div>
+            <div id="dash-recent-jobs" class="table-wrap"></div>
+          </article>
+        </section>
+
+        <!-- ========== VUE 2 : ANALYSER (PHOTO & VIDÉO) ========== -->
+        <section id="view-analyze" class="view hidden">
+          <header class="page-header">
+            <div>
+              <h2>Analyser</h2>
+              <p class="page-subtitle">
+                Comptez instantanément sur une photo ou lancez une analyse vidéo complète
+              </p>
+            </div>
+            <div class="segmented" role="tablist">
+              <button type="button" class="seg-btn active" data-mode="photo">
+                📷 Photo (instantané)
+              </button>
+              <button type="button" class="seg-btn" data-mode="video">
+                🎬 Vidéo (complet)
+              </button>
+            </div>
+          </header>
+
+          <!-- Mode Photo -->
+          <div id="mode-photo" class="analyze-panel">
+            <div class="card">
+              <div id="photo-dropzone" class="dropzone">
+                <input
+                  id="photo-input"
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  class="sr-only"
+                />
+                <div class="dropzone-icon">📸</div>
+                <div class="dropzone-title">
+                  Glissez une photo de route ici, ou <strong>cliquez pour choisir</strong>
+                </div>
+                <div class="dropzone-sub">Formats acceptés : JPG, PNG (max 5 Mo)</div>
+                <div id="photo-filename" class="file-chip hidden"></div>
+              </div>
+
+              <div class="panel-actions">
+                <button type="button" id="btn-analyze-photo" class="btn btn-primary" disabled>
+                  Lancer la détection
+                </button>
+              </div>
+            </div>
+
+            <div id="photo-result" class="card hidden">
+              <div class="card-head">
+                <h3>Résultat de la détection</h3>
+                <div id="photo-summary-chips" class="chips"></div>
+              </div>
+              <div class="canvas-stage">
+                <canvas id="photo-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mode Vidéo -->
+          <div id="mode-video" class="analyze-panel hidden">
+            <div class="card">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="video-camera">1. Choisissez la caméra</label>
+                  <select id="video-camera"></select>
+                  <small id="video-camera-desc" class="field-hint"></small>
+                </div>
+                <div class="field">
+                  <label for="video-recorded-at">2. Date et heure de la vidéo (facultatif)</label>
+                  <input id="video-recorded-at" type="datetime-local" />
+                  <small class="field-hint">
+                    Permet de placer les passages sur une courbe horaire réelle.
+                  </small>
+                </div>
+              </div>
+
+              <div id="video-dropzone" class="dropzone">
+                <input
+                  id="video-input"
+                  type="file"
+                  accept="video/mp4,video/quicktime,video/x-matroska,video/x-msvideo,.mp4,.mov,.mkv,.avi"
+                  class="sr-only"
+                />
+                <div class="dropzone-icon">🎬</div>
+                <div class="dropzone-title">
+                  Glissez votre vidéo ici, ou <strong>cliquez pour choisir</strong>
+                </div>
+                <div class="dropzone-sub">
+                  MP4, MOV, MKV ou AVI — supprimée automatiquement après analyse (Loi 09-08)
+                </div>
+                <div id="video-filename" class="file-chip hidden"></div>
+              </div>
+
+              <div class="panel-actions">
+                <button type="button" id="btn-analyze-video" class="btn btn-primary" disabled>
+                  Lancer l'analyse vidéo
+                </button>
+              </div>
+            </div>
+
+            <!-- Suivi temps réel du job -->
+            <div id="active-job-card" class="card hidden">
+              <div class="card-head">
+                <div>
+                  <h3>Suivi de l'analyse en cours</h3>
+                  <span id="active-job-meta" class="card-hint"></span>
+                </div>
+                <span id="active-job-badge" class="badge">En attente</span>
+              </div>
+              <div class="progress-track">
+                <div id="active-job-bar" class="progress-bar" style="width: 0%"></div>
+              </div>
+              <p id="active-job-message" class="job-message"></p>
+              <div id="active-job-totals" class="totals-grid"></div>
+            </div>
+
+            <!-- Historique complet -->
+            <div class="card">
+              <div class="card-head">
+                <h3>Historique des analyses vidéo</h3>
+                <button type="button" id="btn-refresh-jobs" class="btn btn-secondary btn-sm">
+                  ↻ Actualiser
+                </button>
+              </div>
+              <div id="analyze-jobs-table" class="table-wrap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VUE 3 : ALERTES & SÉCURITÉ ========== -->
+        <section id="view-alerts" class="view hidden">
+          <header class="page-header">
+            <div>
+              <h2>Alertes & sécurité routière</h2>
+              <p class="page-subtitle">
+                Anomalies repérées automatiquement : contre-sens, embouteillages, pics de poids lourds
+              </p>
+            </div>
+            <button type="button" id="btn-refresh-alerts" class="btn btn-secondary">
+              ↻ Actualiser
+            </button>
+          </header>
+
+          <div class="filter-bar">
+            <div class="pill-filters" id="alert-severity-pills">
+              <button type="button" class="pill active" data-severity="">Toutes</button>
+              <button type="button" class="pill pill-high" data-severity="high">Critiques</button>
+              <button type="button" class="pill pill-medium" data-severity="medium">Moyennes</button>
+              <button type="button" class="pill pill-low" data-severity="low">Faibles</button>
+            </div>
+            <div class="filter-group">
+              <label for="alerts-camera">Caméra</label>
+              <select id="alerts-camera">
+                <option value="">Toutes les caméras</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="alerts-list" class="alerts-list"></div>
+        </section>
+
+        <!-- ========== VUE 4 : ASSISTANT IA ========== -->
+        <section id="view-assistant" class="view view-chat hidden">
+          <header class="page-header">
+            <div>
+              <h2>Assistant IA</h2>
+              <p class="page-subtitle">
+                Posez vos questions sur le trafic analysé, les alertes et le Code de la Route marocain
+              </p>
+            </div>
+            <div class="filter-group">
+              <label for="chat-camera">Périmètre</label>
+              <select id="chat-camera">
+                <option value="">Toutes les caméras</option>
+              </select>
+            </div>
+          </header>
+
+          <div class="chat-card">
+            <div id="chat-messages" class="chat-messages">
+              <div class="chat-bubble chat-assistant">
+                <div class="chat-author">🤖 Assistant Traffic Agent</div>
+                <p>
+                  Bonjour ! Je peux résumer vos chiffres de trafic, lister les alertes détectées
+                  et citer les articles du <strong>Code de la Route marocain (Loi 52-05)</strong>
+                  ainsi que la <strong>Loi 09-08</strong> sur la vie privée.
+                </p>
+                <div class="chat-suggestions">
+                  <button
+                    type="button"
+                    class="suggestion-chip"
+                    data-prompt="Fais-moi un bilan du trafic par type de véhicule et par sens."
+                  >
+                    📊 Bilan global du trafic
+                  </button>
+                  <button
+                    type="button"
+                    class="suggestion-chip"
+                    data-prompt="Quels incidents ou alertes ont été détectés ?"
+                  >
+                    🚨 Alertes détectées
+                  </button>
+                  <button
+                    type="button"
+                    class="suggestion-chip"
+                    data-prompt="Quelle sanction prévoit la loi 52-05 pour une circulation à contre-sens ?"
+                  >
+                    ⚖️ Loi 52-05 : contre-sens
+                  </button>
+                  <button
+                    type="button"
+                    class="suggestion-chip"
+                    data-prompt="Quelles obligations impose la loi 09-08 (CNDP) pour les visages et plaques ?"
+                  >
+                    🔒 Loi 09-08 : vie privée
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <form id="chat-form" class="chat-input-bar">
+              <input
+                id="chat-input"
+                type="text"
+                placeholder="Posez une question... (ex. Combien de camions sont passés ?)"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" id="chat-send" class="btn btn-primary">Envoyer</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- ========== VUE 5 : CAMÉRAS & ÉDITEUR VISUEL ========== -->
+        <section id="view-cameras" class="view hidden">
+          <header class="page-header">
+            <div>
+              <h2>Caméras configurées</h2>
+              <p class="page-subtitle">
+                Points de mesure actifs et outil visuel pour tracer de nouvelles lignes de comptage
+              </p>
+            </div>
+          </header>
+
+          <div id="cameras-grid" class="cameras-grid"></div>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h3>Tracer une nouvelle caméra (à la souris)</h3>
+                <span class="card-hint">
+                  Importez une capture de votre caméra, puis déplacez les points des lignes sur
+                  l'image
+                </span>
+              </div>
+              <button type="button" id="btn-copy-yaml" class="btn btn-secondary btn-sm">
+                📋 Copier la configuration
+              </button>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="editor-cam-id">Nom court de la caméra</label>
+                <input id="editor-cam-id" type="text" value="casablanca-avenue" />
+              </div>
+              <div class="field">
+                <label for="editor-cam-desc">Description lisible</label>
+                <input id="editor-cam-desc" type="text" value="Caméra de surveillance routière" />
+              </div>
+            </div>
+
+            <div id="editor-dropzone" class="dropzone dropzone-compact">
+              <input id="editor-image-input" type="file" accept="image/jpeg,image/png" class="sr-only" />
+              <span>📷 Cliquez pour importer une image de référence de votre caméra</span>
+            </div>
+
+            <div id="editor-canvas-wrap" class="canvas-stage hidden">
+              <canvas id="editor-canvas"></canvas>
+              <p class="field-hint">
+                Astuce : cliquez et glissez les cercles jaunes (chaussée entrante) ou bleus
+                (chaussée sortante) directement sur l'image.
+              </p>
+            </div>
+
+            <details class="tech-details">
+              <summary>Voir le bloc YAML généré pour <code>configs/cameras.yaml</code></summary>
+              <pre id="editor-yaml" class="code-block"></pre>
+            </details>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js" type="module"></script>
+  </body>
+</html>

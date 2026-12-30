@@ -2,8 +2,11 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep
 from traffic_agent.api.errors import register_error_handlers
@@ -54,6 +57,15 @@ app.include_router(videos.jobs_router)
 app.include_router(events.router)
 app.include_router(incidents.router)
 app.include_router(stats.router)
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "ui" / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def web_index() -> FileResponse:
+    """Sert l'interface web moderne (HTML/CSS/JS) à la racine de l'API."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health", response_model=Health, tags=["supervision"], summary="Le service répond")

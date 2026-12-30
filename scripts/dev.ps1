@@ -208,14 +208,13 @@ switch ($Task) {
         Ensure-Models
         Invoke-Checked { docker compose up -d --build --wait }
         $port = if ($env:TA_API_PORT) { $env:TA_API_PORT } else { "8000" }
-        $uiPort = if ($env:TA_UI_PORT) { $env:TA_UI_PORT } else { "8501" }
-        Write-Host "API prête : http://127.0.0.1:$port/docs"
-        Write-Host "Interface Streamlit : http://127.0.0.1:$uiPort"
+        Write-Host "Interface web : http://127.0.0.1:$port"
+        Write-Host "API Swagger   : http://127.0.0.1:$port/docs"
     }
     "down" {
         Invoke-Checked { docker compose down }
     }
     "logs" {
-        Invoke-Checked { docker compose logs -f api worker ui }
+        Invoke-Checked { docker compose logs -f api worker }
     }
 }

@@ -55,7 +55,7 @@ redis-down:
 worker:
 	uv run arq traffic_agent.worker.WorkerSettings
 
-# Interface web Streamlit (étape F), connectée à l'API locale.
+# Interface web moderne + API (étape F) sur http://127.0.0.1:8000.
 ui:
 	uv run traffic-agent ui
 
@@ -107,11 +107,11 @@ docker-build:
 
 up: models
 	docker compose up -d --build --wait
-	@echo "API prête : http://127.0.0.1:$${TA_API_PORT:-8000}/docs"
-	@echo "Interface Streamlit : http://127.0.0.1:$${TA_UI_PORT:-8501}"
+	@echo "Interface web : http://127.0.0.1:$${TA_API_PORT:-8000}"
+	@echo "API Swagger   : http://127.0.0.1:$${TA_API_PORT:-8000}/docs"
 
 down:
 	docker compose down
 
 logs:
-	docker compose logs -f api worker ui
+	docker compose logs -f api worker

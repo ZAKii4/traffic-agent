@@ -1,9 +1,9 @@
 """Interface en ligne de commande : `count`, `extract`, `review-video`, `evaluate` et `ui`."""
 
 import json
-import os
 import subprocess
 import sys
+import webbrowser
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -167,34 +167,28 @@ def evaluate(
 
 @app.command()
 def ui(
-    host: Annotated[str, typer.Option(help="Adresse d'écoute de l'interface")] = "127.0.0.1",
-    port: Annotated[int, typer.Option(min=1, max=65535, help="Port d'écoute")] = 8501,
-    api_url: Annotated[
-        str | None,
-        typer.Option(help="URL de l'API FastAPI (prioritaire sur TA_API_URL)"),
-    ] = None,
+    host: Annotated[str, typer.Option(help="Adresse d'écoute du serveur web")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port d'écoute")] = 8000,
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Ouvrir l'interface dans le navigateur")
+    ] = True,
 ) -> None:
-    """Lance l'interface web Streamlit (fonctionne en local comme dans Docker)."""
-    app_path = Path(__file__).resolve().parent / "ui" / "app.py"
-    env = os.environ.copy()
-    if api_url is not None:
-        env["TA_API_URL"] = api_url
+    """Lance le serveur FastAPI qui sert l'interface web moderne sur http://127.0.0.1:8000."""
+    url = f"http://{host}:{port}"
+    typer.echo(f"Interface Traffic Agent : {url} (Swagger : {url}/docs)")
+    if open_browser:
+        webbrowser.open(url)
     command = [
         sys.executable,
         "-m",
-        "streamlit",
-        "run",
-        str(app_path),
-        "--server.address",
+        "uvicorn",
+        "traffic_agent.api.main:app",
+        "--host",
         host,
-        "--server.port",
+        "--port",
         str(port),
-        "--server.headless",
-        "true",
-        "--browser.gatherUsageStats",
-        "false",
     ]
-    result = subprocess.run(command, env=env, check=False)
+    result = subprocess.run(command, check=False)
     if result.returncode != 0:
         raise typer.Exit(code=result.returncode)
 

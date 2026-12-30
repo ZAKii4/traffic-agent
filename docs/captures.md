@@ -47,13 +47,11 @@
 - [ ] Swagger servi par le conteneur, avec `/ready` dans la section « supervision »
 - [ ] CI : jobs `quality` et `docker` verts
 
-## Étape F : interface Streamlit
-- [ ] Barre latérale Streamlit : badges `/ready` verts (modèle, PostgreSQL, Redis) et connexion JWT
-- [ ] Onglet « Comptage image » : image originale et image annotée côte à côte avec totaux par classe
-- [ ] Onglet « Vidéos & Jobs » : envoi de vidéo, suivi de progression et historique des jobs
-- [ ] Onglet « Statistiques & CSV » : KPIs, courbes temporelles / répartition par classe et export CSV
-- [ ] Onglet « Caméras & Lignes » : éditeur visuel de lignes et bloc YAML généré
-- [ ] `docker compose ps` montrant le service `ui` en `healthy` sur `127.0.0.1:8501`
+## Étape F : interface web moderne (HTML/CSS/JS)
+- [ ] Écran de connexion centré avec indicateur `/ready` (« Serveur opérationnel »)
+- [ ] Tableau de bord : cartes KPI, graphique Donut par type de véhicule, flux par axe et export CSV
+- [ ] Vue « Analyser » : comptage sur photo avec boîtes Canvas + envoi vidéo avec barre de progression en direct
+- [ ] Vue « Caméras » : tracé des lignes à la souris sur l'image de référence et bloc YAML généré
 
 ## Étape I-1 : moteur de règles & incidents
 - [ ] Migration Alembic `0002` appliquée (`incidents` dans `\dt`) et test d'alignement modèles/migrations vert

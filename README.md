@@ -6,13 +6,13 @@ Plateforme d'analyse du trafic routier à partir de vidéos : détection (YOLO26
 
 ## Démarrage
 
-Avec Docker (API, worker, interface Streamlit, PostgreSQL, Redis) :
+Avec Docker (API + interface web, worker, PostgreSQL, Redis) :
 
 ```bash
 cp .env.example .env    # puis remplir TA_JWT_SECRET (≥ 32 caractères), TA_API_PASSWORD, POSTGRES_PASSWORD
 make up                 # télécharge les poids (vérifiés), construit l'image, démarre tout
+open http://127.0.0.1:8000        # Interface web moderne
 open http://127.0.0.1:8000/docs   # API Swagger
-open http://127.0.0.1:8501        # Interface Streamlit
 ```
 
 Sans Docker, en ligne de commande :
@@ -26,10 +26,11 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 
 ## Docker
 
-Une seule image (`docker/api.Dockerfile`) sert à l'API, au worker, aux migrations et à
-l'interface Streamlit ([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md)). Elle ne
-contient aucun poids de modèle (`models/` est monté en lecture seule) et tourne sans privilèges.
-Seules l'API (`127.0.0.1:8000`) et l'interface Streamlit (`127.0.0.1:8501`) sont exposées.
+Une seule image (`docker/api.Dockerfile`) sert à l'API (qui embarque l'interface web), au worker
+et aux migrations ([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md),
+[ADR 0008](docs/adr/0008-interface-web-servie-par-fastapi.md)). Elle ne contient aucun poids de
+modèle (`models/` est monté en lecture seule) et tourne sans privilèges. Seule l'application
+web/API est exposée, sur `127.0.0.1:8000`.
 
 | Commande | Rôle |
 | --- | --- |
@@ -86,17 +87,17 @@ Essai réel (Mac M4, MPS, API et worker séparés) : la vidéo de démo envoyée
 10 mêmes passages que la CLI, en 13 s pour 538 images ; envoi accepté en 0,2 s et `/health`
 toujours sous 2 ms pendant le traitement.
 
-## Interface Streamlit
+## Interface web
 
 ```bash
-uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.0.0.1:8501
+uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.0.0.1:8000
 ```
 
-L'interface se connecte à l'API (`TA_API_URL`, `http://api:8000` dans Docker) et propose :
-supervision `/ready`, authentification JWT, comptage sur image avec boîtes dessinées, envoi de
-vidéos avec suivi de progression et historique des jobs, tableau de bord statistiques + export
-CSV, onglet Alertes & Incidents, onglet Assistant IA (SQL lecture seule + RAG Code de la Route),
-ainsi qu'un éditeur visuel de lignes de comptage exportant un bloc `cameras.yaml` validé.
+Servie directement par FastAPI à la racine (`GET /`, [ADR 0008](docs/adr/0008-interface-web-servie-par-fastapi.md)),
+sans dépendance CDN externe : écran de connexion JWT + statut `/ready`, **Tableau de bord**
+(KPIs, graphiques interactifs, export CSV), **Analyser** (photo avec boîtes Canvas et vidéo avec
+suivi temps réel), **Alertes**, **Assistant IA** (chat + citations Loi 52-05 / 09-08) et
+**Caméras** (éditeur de lignes à la souris).
 
 Pour pré-indexer le corpus juridique dans PostgreSQL (`pgvector`) :
 
