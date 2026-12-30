@@ -49,7 +49,7 @@ démo donne **10/10**, en 1 min 53 en CLI et 129 s par l'API (13 s hors Docker a
 Ce 10 / 10 est une **référence de non-régression**, pas une mesure de précision : les lignes ont
 été placées sur cette même vidéo. La mesure de précision, sur des vidéos jamais vues et avec une
 vérité terrain comptée à la main, suit [ce protocole](docs/protocole-precision.md)
-(`traffic-agent review-video`, puis `traffic-agent evaluate`).
+(`traffic-agent review-video`, `manual-count`, puis `evaluate`).
 
 ## API
 
