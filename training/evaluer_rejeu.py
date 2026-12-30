@@ -53,19 +53,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rejeu", type=Path, required=True)
     parser.add_argument("--fiche", type=Path, required=True)
+    parser.add_argument("--sortie", type=Path, help="mesures en JSON, lues par mlflow_import.py")
     args = parser.parse_args()
     if "maroc_02" in args.fiche.name:
         raise SystemExit("maroc_02 est réservée au test officiel")
     passages = json.loads(args.fiche.read_text(encoding="utf-8"))["passages"]
     print("| Modèle | stride | frame_rate | comptés | trouvés | bonne classe | manqués | en trop |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    rows: dict[tuple[str, int, float], dict[str, Any]] = {}
     for run in json.loads(args.rejeu.read_text(encoding="utf-8")):
+        key = (run["modele"], run["stride"], round(run["frame_rate"], 1))
+        if key in rows:  # vidéo à 30 images/s : fréquence réelle et valeur par défaut identiques
+            continue
         r = compare(run["events"], passages)
+        rows[key] = {**dict(zip(("modele", "stride", "frame_rate"), key, strict=True)), **r}
         print(
             f"| {run['modele']} | {run['stride']} | {run['frame_rate']:.1f} | {r['compte']} | "
             f"{r['trouves']}/{r['humain']} | {r['bonne_classe']}/{r['humain']} | "
             f"{r['manques']} | {r['en_trop']} |"
         )
+    if args.sortie:
+        args.sortie.write_text(json.dumps(list(rows.values()), indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

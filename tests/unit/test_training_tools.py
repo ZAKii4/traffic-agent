@@ -83,3 +83,25 @@ def test_official_video_is_refused(name: str, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("sys.argv", [name, *args[name]])
     with pytest.raises(SystemExit, match="réservée au test"):
         load(name).main()
+
+
+def test_parse_latency_reads_both_detectors() -> None:
+    log = (
+        "yolo26n vehicles cpu 640 px : médiane 41.2 ms, p95 50.0 ms, n=40\n"
+        "bruit\n"
+        "rfdetr-nano vehicles mps : médiane 88.8 ms, p95 99.9 ms, n=40\n"
+    )
+    runs = load("mlflow_import").parse_latency(log)
+    assert [name for name, _ in runs] == ["yolo26n-640 vehicles cpu", "rfdetr-nano vehicles mps"]
+    assert runs[0][1]["metrics"] == {"latence_mediane_ms": 41.2, "latence_p95_ms": 50.0}
+    assert runs[0][1]["params"] == {"modele": "yolo26n-640", "video": "vehicles", "device": "cpu"}
+
+
+def test_replay_runs_keep_settings_and_raw_counts(tmp_path: Path) -> None:
+    (tmp_path / "maroc_01_mesures.json").write_text(
+        '[{"modele": "yolo26n-640", "stride": 2, "frame_rate": 15.0, "humain": 117, "trouves": 90}]'
+    )
+    runs = load("mlflow_import").replay_runs(tmp_path)
+    assert runs[0][0] == "maroc_01 yolo26n-640 stride 2 frame_rate 15"
+    assert runs[0][1]["metrics"] == {"humain": 117.0, "trouves": 90.0}
+    assert runs[0][1]["params"]["stride"] == 2
