@@ -66,8 +66,12 @@ une copie de la fiche telle qu'elle était au premier lancement est gardée dans
   `s_eloigne` (droite, véhicules qui s'éloignent).
 - Un véhicule déjà sur la ligne à la première image, ou qui la touche sans la franchir, ne compte
   pas.
-- Classes : **voiture** (y compris taxis, camionnettes, pick-up), **moto** (et scooters),
-  **poids lourd** (camions, bus, autocars), **vélo**.
+- Classes : **voiture** (y compris taxis, petites camionnettes, pick-up), **moto** (et scooters),
+  **poids lourd** (camions, bus, autocars, minibus, grands fourgons), **vélo**.
+- **Minibus et grands fourgons** (à toit haut, type Sprinter ou Master) : poids lourds. Règle
+  précisée le 30/12/2026, après les comptages de `maroc_01` et `maroc_02`, qui la suivaient déjà
+  dans les cas relus à l'image. Un modèle entraîné avec une autre règle fait donc ici des erreurs
+  de classe : elles restent comptées comme telles.
 - **Triporteurs et trottinettes :** aucune catégorie ne leur correspond et le modèle n'a pas de
   classe pour eux. Ils sont signalés dans les notes (`t`), hors des totaux.
 - Une ligne à la fois, à 0,5× ; signaler les cas douteux (`d`), ils sont listés dans `notes`.
