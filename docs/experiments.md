@@ -79,37 +79,78 @@ seul est environ 10 fois plus lent. Comparaison imgsz 640 / 1280 sur processeur 
 - **Limites :** 6 images seulement, sans vérité terrain annotée : c'est un constat qualitatif,
   pas une mesure de rappel. Pas encore de suivi MLflow.
 
-## Précision sur vidéos jamais vues : Lissasfa (en cours)
+## Comptages sur la passerelle de Lissasfa (30/12/2026)
 
-Protocole : `docs/protocole-precision.md`. Vidéos de l'équipe, passerelle de Lissasfa
-(Casablanca), de nuit, téléphone tenu à la main, 576×1024, 30 images/s : `maroc_01` (189,7 s,
-5 689 images) et `maroc_02` (206,1 s, 6 182 images). Jamais utilisées pour l'entraînement ni le
-réglage.
+Protocole : `docs/protocole-precision.md`. Vidéos de l'équipe, de nuit, téléphone tenu à la main,
+576×1024, 30 images/s : `maroc_01` (189,7 s) et `maroc_02` (206,1 s). Lignes fixées le 23/12/2026
+avant tout comptage (commit `949e41c`, caméra `lissasfa-passerelle`).
 
-- **Lignes fixées le 23/12/2026 avant tout comptage** (commit `949e41c`, caméra
-  `lissasfa-passerelle`) : `vers_camera` à 75 % de la hauteur (chaussée de gauche, de 0 à 43 %
-  de la largeur), `s_eloigne` à 64 % (chaussée de droite, de 53 à 84 %), horizon à 52 %.
-  Placement vérifié sur 4 images, sans détection.
-- Configuration du détecteur : celle de la référence (`yolo26n.pt`, imgsz 1280, confiance 0,25,
-  `stride` 1, classes `[1, 2, 3, 5, 7]`).
-- Vérité terrain : **à compter par l'équipe** (`data/ground_truth/maroc_0X.yaml`).
-- Résultat : à venir, après la vérité terrain.
+- **Vérité terrain :** comptée à la main par une seule personne. L'incertitude de ce comptage
+  n'est donc pas mesurée. `maroc_01` : 117 véhicules et 1 triporteur ; `maroc_02` : 124 passages.
+- Des images de `maroc_01` ont servi à affiner les modèles à 5 classes : leurs comptages sur cette
+  vidéo ne mesurent pas leur précision. YOLO26n et RF-DETR d'origine ne sont pas concernés.
+- **`maroc_02` est réservée au test officiel** : aucun réglage n'est choisi dessus. Les outils
+  d'expérience la refusent.
+- Un passage est « trouvé » s'il existe sur la même ligne à 1,2 s au plus du comptage humain,
+  décalage de frappe compris.
 
-## À faire à l'étape G
+## Suivi, taille d'image et RF-DETR (30/12/2026)
 
-### Fréquence d'images de ByteTrack (30 ou 25)
+- **Objectif :** répondre à trois questions prévues à l'étape G : fréquence d'images de ByteTrack,
+  640 ou 1280 px avec `stride` 1 ou 2, YOLO26n ou RF-DETR Nano.
+- **Protocole :** les détections de chaque modèle sont enregistrées une fois, puis rejouées dans
+  le vrai pipeline. Une seule chose change donc à la fois. Confiance 0,25, mêmes lignes, poids COCO
+  d'origine. Ni YOLO26n ni RF-DETR n'ont été entraînés sur ces vidéos.
+- **Commandes :** `training/suivi_experiences.py`, `training/rfdetr_detections.py`,
+  `training/evaluer_rejeu.py`. Mesures dans MLflow (`suivi-stride-frame-rate`, `latence`).
 
-- **Constat :** le pipeline crée `ByteTrackTracker()` sans paramètre. Sa valeur par défaut est
-  `frame_rate=30.0`, alors que la vidéo de démo est à 25 images/s.
-- **Objectif :** mesurer l'effet de la fréquence réelle de la vidéo (divisée par `stride`) sur
-  les identifiants de suivi et sur le comptage.
-- **Protocole :** même vidéo, mêmes lignes, même modèle ; seul `frame_rate` change (30 puis 25).
-  Comparer les événements à la référence, avec suivi dans MLflow.
-- **Statut :** non mesuré. Aucun réglage du suivi n'est modifié à l'étape B.
+### Comptage sur `maroc_01` (117 véhicules)
+
+| Modèle | stride | frame_rate | comptés | trouvés | bonne classe | en trop |
+| --- | --- | --- | --- | --- | --- | --- |
+| RF-DETR Nano | 1 | 30 | 111 | 106 | 99 | 5 |
+| RF-DETR Nano | 2 | 30 | 111 | 106 | 100 | 5 |
+| RF-DETR Nano | 2 | 15 | 111 | 106 | 100 | 5 |
+| YOLO26n 1280 px | 1 | 30 | 99 | 94 | 85 | 5 |
+| YOLO26n 1280 px | 2 | 30 | 99 | 94 | 86 | 5 |
+| YOLO26n 1280 px | 2 | 15 | 98 | 93 | 85 | 5 |
+| YOLO26n 640 px | 1 | 30 | 95 | 90 | 84 | 5 |
+| YOLO26n 640 px | 2 | 30 | 95 | 90 | 83 | 5 |
+| YOLO26n 640 px | 2 | 15 | 95 | 90 | 83 | 5 |
+
+Sur `vehicles.mp4`, toutes les combinaisons comptent 10 passages. Avec les réglages du projet
+(1280 px, `stride` 1), les événements sont **identiques à la référence**, à 30 comme à 25 images/s.
+Les autres réglages décalent certains passages d'environ 0,1 s.
+
+### Temps par image (médiane de 40 images, ms)
+
+| Modèle | vidéo 4K, MPS | vidéo 4K, CPU | `maroc_01`, MPS | `maroc_01`, CPU |
+| --- | --- | --- | --- | --- |
+| YOLO26n 640 px | 14,5 | 22,8 | 9,8 | 20,8 |
+| YOLO26n 1280 px | 21,5 | 77,3 | 17,5 | 68,8 |
+| RF-DETR Nano | 57,1 | 73,4 | 29,6 | 53,9 |
+
+MacBook Air M4 sur batterie, une mesure à la fois ; détection seule, sans lecture vidéo ni suivi.
+Le CPU d'un Mac ne prédit pas la vitesse d'une VM.
+
+### Lecture
+
+- **`frame_rate` : aucun effet utile mesuré.** Le régler sur la fréquence réelle ne change rien à
+  `stride` 1, et au plus un véhicule à `stride` 2. Le pipeline n'est pas modifié.
+- **`stride` 2 : même comptage, à un véhicule près**, pour deux fois moins d'inférences.
+- **1280 px contre 640 px :** 4 véhicules trouvés de plus, pour environ trois fois plus de temps
+  sur CPU.
+- **RF-DETR Nano trouve plus de véhicules que YOLO26n à 1280 px :** 13 véhicules trouvés par lui
+  seul contre 1 par YOLO26n seul (McNemar exact, p = 0,002). L'écart vient surtout des motos :
+  11 trouvées sur 15 contre 2. Voitures : 82 contre 80 sur 85 ; poids lourds : 13 contre 12 sur 17.
+- **Limites :** une seule vidéo, une seule passerelle, de nuit, un seul compteur, 15 motos. Une
+  confiance de 0,25 n'a pas forcément le même sens pour les deux modèles, et ce seuil n'a pas été
+  étudié. Ce résultat ne se généralise pas sans d'autres vidéos.
 
 ## Limites
 
 - Les lignes ont été ajustées sur la vidéo qui sert à mesurer l'erreur. Le 10 / 10 est une
   référence de non-régression, **pas une estimation de la précision** sur une autre vidéo.
-- Une seule vidéo courte, 10 franchissements : ni nuit, ni pluie, ni trafic marocain.
+- La référence vient d'une seule vidéo courte, 10 franchissements : ni nuit, ni pluie, ni trafic
+  marocain.
 - La référence n'est pas encore automatisée (test `slow` à écrire).

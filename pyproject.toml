@@ -49,6 +49,9 @@ dev = [
     "ruff>=0.17.5",
     "types-pyyaml>=6.0.12.20261223",
 ]
+ml = [
+    "mlflow>=3",
+]
 
 [tool.ruff]
 line-length = 100

@@ -49,3 +49,9 @@
 - [ ] Comptage de la démo dans le conteneur : les 10 lignes et « Total : 10 franchissements »
 - [ ] Swagger servi par le conteneur, avec `/ready` dans la section « supervision »
 - [ ] CI : jobs `quality` et `docker` verts
+
+## Étape G : MLOps (lot 2.1)
+- [ ] MLflow (`uv run --group ml mlflow ui --backend-store-uri sqlite:///runs/mlflow.db`) : liste des
+      essais `fine-tuning-5-classes`
+- [ ] MLflow : comparaison des essais `suivi-stride-frame-rate` et `latence`
+- [ ] Tableau YOLO26n contre RF-DETR de l'ADR 0001
