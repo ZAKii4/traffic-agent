@@ -6,12 +6,13 @@ Plateforme d'analyse du trafic routier à partir de vidéos : détection (YOLO26
 
 ## Démarrage
 
-Avec Docker (API, worker, PostgreSQL, Redis) :
+Avec Docker (API + interface web, worker, PostgreSQL, Redis) :
 
 ```bash
 cp .env.example .env    # puis remplir TA_JWT_SECRET (≥ 32 caractères), TA_API_PASSWORD, POSTGRES_PASSWORD
 make up                 # télécharge les poids (vérifiés), construit l'image, démarre tout
-open http://127.0.0.1:8000/docs
+open http://127.0.0.1:8000        # Interface web moderne
+open http://127.0.0.1:8000/docs   # API Swagger
 ```
 
 Sans Docker, en ligne de commande :
@@ -25,10 +26,11 @@ Les lignes de comptage se configurent dans `configs/cameras.yaml`, en coordonné
 
 ## Docker
 
-Une seule image (`docker/api.Dockerfile`) sert à l'API, au worker et aux migrations
-([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md)). Elle ne contient aucun poids de
-modèle (`models/` est monté en lecture seule) et tourne sans privilèges. Seule l'API est exposée,
-sur `127.0.0.1:8000`.
+Une seule image (`docker/api.Dockerfile`) sert à l'API (qui embarque l'interface web), au worker
+et aux migrations ([ADR 0005](docs/adr/0005-docker-image-unique-poids-montes.md),
+[ADR 0008](docs/adr/0008-interface-web-servie-par-fastapi.md)). Elle ne contient aucun poids de
+modèle (`models/` est monté en lecture seule) et tourne sans privilèges. Seule l'application
+web/API est exposée, sur `127.0.0.1:8000`.
 
 | Commande | Rôle |
 | --- | --- |
@@ -66,10 +68,14 @@ traite une par une ([ADR 0004](docs/adr/0004-file-redis-et-worker-arq.md)).
 | --- | --- |
 | `GET /health`, `GET /ready` | Le processus répond ; prêt à traiter (modèle, base, file) |
 | `POST /api/v1/auth/token` | Jeton JWT (30 min) |
+| `GET /api/v1/cameras`, `GET /api/v1/cameras/{id}` | Caméras configurées et géométrie de leurs lignes (`configs/cameras.yaml`) |
 | `POST /api/v1/count/image` | Véhicules sur une image |
 | `POST /api/v1/videos` | Envoi d'une vidéo (`camera_id`, `recorded_at` avec fuseau facultatif) : **202** et `job_id`, traitée par le worker |
-| `GET /api/v1/jobs/{id}` | Statut (`pending`, `running`, `done`, `failed`), progression, totaux par ligne, sens et classe |
-| `GET /api/v1/events` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`) et paginés ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}` | Historique paginé des jobs (filtres caméra/statut) et détail d'un job (statut, progression, totaux) |
+| `GET /api/v1/events`, `GET /api/v1/events/export` | Passages filtrés (caméra, ligne, sens, classe, période `start`/`end`, `job_id`), paginés ou exportés en CSV ; une vidéo envoyée deux fois n'est comptée qu'une fois, sauf `all_runs=true` |
+| `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}` | Incidents détectés par le moteur de règles (contre-sens, congestion, pic poids lourds, silence caméra) et champs prêts pour le VLM |
+| `GET /api/v1/stats` | Agrégations SQL par classe, sens, ligne, caméra et série temporelle UTC (`bucket=hour` ou `day`) |
+| `POST /api/v1/agent/ask` | Assistant IA : statistiques SQL lecture seule, incidents et RAG `pgvector` sur le Code de la Route marocain (Loi 52-05) et la Loi 09-08 |
 
 La vidéo est supprimée après traitement, réussi ou non. Refus : 413 (taille, `TA_MAX_VIDEO_MB`),
 415 (format), 422 (caméra inconnue, vidéo illisible ou trop longue, date sans fuseau ou future),
@@ -80,6 +86,28 @@ injoignable. Si le worker s'arrête brutalement, il passe au redémarrage le job
 Essai réel (Mac M4, MPS, API et worker séparés) : la vidéo de démo envoyée par l'API donne les
 10 mêmes passages que la CLI, en 13 s pour 538 images ; envoi accepté en 0,2 s et `/health`
 toujours sous 2 ms pendant le traitement.
+
+## Interface web
+
+```bash
+uv run traffic-agent ui   # ou `make ui` / `.\scripts\dev.ps1 ui` -> http://127.0.0.1:8000
+```
+
+Servie directement par FastAPI à la racine (`GET /`, [ADR 0008](docs/adr/0008-interface-web-servie-par-fastapi.md)),
+sans dépendance CDN externe : écran de connexion JWT + statut `/ready`, **Tableau de bord**
+(KPIs, graphiques interactifs, export CSV), **Analyser** (photo avec boîtes Canvas et vidéo avec
+suivi temps réel), **Alertes**, **Assistant IA** (chat + citations Loi 52-05 / 09-08) et
+**Caméras** (éditeur de lignes à la souris).
+
+Pour pré-indexer le corpus juridique dans PostgreSQL (`pgvector`) :
+
+```bash
+uv run traffic-agent ingest-law
+```
+
+Voir aussi [docs/privacy.md](docs/privacy.md) (conformité loi 09-08 / CNDP),
+[ADR 0006](docs/adr/0006-agent-ia-pgvector-sql-lecture-seule.md) (Agent IA) et
+[ADR 0007](docs/adr/0007-moteur-de-regles-et-contrat-incidents-vlm.md) (règles & incidents).
 
 ## Base de données
 
@@ -117,6 +145,11 @@ autre dossier (`make extract` le fait) : elles ne servent jamais à l'entraînem
 - `make test-db` : les 178 tests, base et Redis compris ; un test de base sauté est une erreur ;
 - `make test-slow` : 5 tests lents hors CI (vraie vidéo, vrais modèles, dont la référence 10/10
   envoyée deux fois par l'API et traitée par le vrai worker).
+
+Sous Windows (PowerShell, sans `make`), `scripts/dev.ps1` fournit les mêmes cibles :
+`.\scripts\dev.ps1 check` (lint + `mypy` + tests), `.\scripts\dev.ps1 models` (téléchargement avec
+vérification SHA-256), `.\scripts\dev.ps1 test-db` et `.\scripts\dev.ps1 up`. Des crochets
+`pre-commit` locaux sont disponibles via `uv run pre-commit install`.
 
 ## Auteurs
 

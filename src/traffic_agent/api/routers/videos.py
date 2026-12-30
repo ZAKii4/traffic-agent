@@ -6,24 +6,32 @@ Les routes valident, délèguent aux services et renvoient un schéma : aucune l
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import structlog
-from fastapi import APIRouter, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, sessionmaker
 
 from traffic_agent.api.deps import JobQueueDep, SessionFactoryDep, SettingsDep, UserDep
 from traffic_agent.api.errors import problem_responses
-from traffic_agent.api.schemas import JobOut, JobProgress, LineTotalOut, VideoAccepted
+from traffic_agent.api.schemas import (
+    JobOut,
+    JobPageOut,
+    JobProgress,
+    LineTotalOut,
+    VideoAccepted,
+)
 from traffic_agent.config import load_config
 from traffic_agent.services.jobs import (
+    JobFilters,
     JobSummary,
     QueueFull,
     create_job,
     fail_job,
     get_job_summary,
     job_video_path,
+    list_jobs,
 )
 from traffic_agent.services.videos import InvalidVideo, VideoTooLarge, probe_video, save_upload
 
@@ -143,6 +151,34 @@ def _create_job(
 ) -> uuid.UUID:
     with sessions() as session:
         return create_job(session, camera_id, sha256, recorded_at, max_active).id
+
+
+@jobs_router.get(
+    "",
+    response_model=JobPageOut,
+    summary="Lister les jobs de traitement (du plus récent au plus ancien)",
+    responses=problem_responses(401, 422),
+)
+def get_jobs(
+    user: UserDep,
+    sessions: SessionFactoryDep,
+    camera_id: str | None = None,
+    job_status: Annotated[
+        Literal["pending", "running", "done", "failed"] | None,
+        Query(alias="status", description="Filtrer par statut du job"),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> JobPageOut:
+    filters = JobFilters(camera_id=camera_id, status=job_status, limit=limit, offset=offset)
+    with sessions() as session:
+        page = list_jobs(session, filters)
+    return JobPageOut(
+        items=[_job_out(summary) for summary in page.items],
+        total=page.total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @jobs_router.get(

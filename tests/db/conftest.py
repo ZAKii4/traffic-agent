@@ -85,7 +85,7 @@ def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
     """Sessions qui valident vraiment (tâches de fond, API) ; tables vidées après le test."""
     yield sessionmaker(engine, expire_on_commit=False)
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE jobs CASCADE"))
+        connection.execute(text("TRUNCATE jobs, law_chunks CASCADE"))
 
 
 # --- Vidéo synthétique et faux détecteur : une voiture qui descend et franchit une ligne ---

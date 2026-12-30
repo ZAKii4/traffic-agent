@@ -1,5 +1,6 @@
 """Chaîne complète : API → vraie file Redis → vrai worker arq → PostgreSQL (faux détecteur)."""
 
+import signal
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -90,6 +91,9 @@ def test_envoi_traite_par_le_worker_via_redis(
                 "session_factory": session_factory,
                 "detector": moving_car_detector,
             }
+            if not hasattr(signal, "SIGUSR1"):
+                # arq utilise SIGUSR1 à l'arrêt (handle_signals=False), absent sous Windows.
+                monkeypatch.setattr(signal, "SIGUSR1", signal.SIGTERM, raising=False)
             run_worker_until_queue_empty(redis_url, ctx)
 
             job = client.get(status_url).json()

@@ -1,6 +1,9 @@
-"""Interface en ligne de commande : `count`, `extract`, `review-video` et `evaluate`."""
+"""Interface en ligne de commande : `count`, `extract`, `review-video`, `evaluate` et `ui`."""
 
 import json
+import subprocess
+import sys
+import webbrowser
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -160,3 +163,54 @@ def evaluate(
     if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+@app.command()
+def ui(
+    host: Annotated[str, typer.Option(help="Adresse d'écoute du serveur web")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port d'écoute")] = 8000,
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Ouvrir l'interface dans le navigateur")
+    ] = True,
+) -> None:
+    """Lance le serveur FastAPI qui sert l'interface web moderne sur http://127.0.0.1:8000."""
+    url = f"http://{host}:{port}"
+    typer.echo(f"Interface Traffic Agent : {url} (Swagger : {url}/docs)")
+    if open_browser:
+        webbrowser.open(url)
+    command = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "traffic_agent.api.main:app",
+        "--host",
+        host,
+        "--port",
+        str(port),
+    ]
+    result = subprocess.run(command, check=False)
+    if result.returncode != 0:
+        raise typer.Exit(code=result.returncode)
+
+
+@app.command("ingest-law")
+def ingest_law(
+    corpus: Annotated[
+        Path, typer.Option(exists=True, help="Fichier YAML du corpus réglementaire")
+    ] = Path("configs/moroccan_traffic_law.yaml"),
+) -> None:
+    """Vectorise et indexe le corpus juridique marocain dans PostgreSQL (pgvector)."""
+    from traffic_agent.agent import build_embedder, ingest_law_corpus, load_law_corpus
+    from traffic_agent.settings import AgentSettings, DatabaseSettings
+    from traffic_agent.storage.db import build_engine, build_session_factory
+
+    articles = load_law_corpus(corpus)
+    embedder = build_embedder(AgentSettings())
+    engine = build_engine(DatabaseSettings().database_url)
+    try:
+        sessions = build_session_factory(engine)
+        with sessions() as session:
+            count = ingest_law_corpus(session, articles, embedder)
+    finally:
+        engine.dispose()
+    typer.echo(f"{count} articles indexés dans law_chunks depuis {corpus}")

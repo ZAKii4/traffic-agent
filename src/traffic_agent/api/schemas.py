@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -85,6 +85,13 @@ class JobOut(BaseModel):
     totals: list[LineTotalOut]
 
 
+class JobPageOut(BaseModel):
+    items: list[JobOut]
+    total: int = Field(description="Nombre de jobs correspondant aux filtres")
+    limit: int
+    offset: int
+
+
 class EventOut(BaseModel):
     id: int
     job_id: uuid.UUID
@@ -107,3 +114,95 @@ class EventPageOut(BaseModel):
     excluded_without_time: int = Field(
         description="Passages exclus par le filtre de période faute d'heure réelle connue"
     )
+
+
+class LineOut(BaseModel):
+    id: str
+    x1: float = Field(ge=0, le=1)
+    y1: float = Field(ge=0, le=1)
+    x2: float = Field(ge=0, le=1)
+    y2: float = Field(ge=0, le=1)
+
+
+class CameraOut(BaseModel):
+    id: str
+    description: str
+    stride: int
+    classes: list[int]
+    lines: list[LineOut]
+
+
+class CameraListOut(BaseModel):
+    items: list[CameraOut]
+    total: int
+
+
+class TimeBucketOut(BaseModel):
+    bucket_start: datetime = Field(description="Début de la tranche temporelle (UTC)")
+    count: int
+
+
+class TrafficStatsOut(BaseModel):
+    total: int = Field(description="Nombre total de passages correspondant aux filtres")
+    excluded_without_time: int = Field(
+        description="Passages exclus par le filtre de période faute d'heure réelle connue"
+    )
+    by_class: dict[str, int]
+    by_direction: dict[str, int]
+    by_line: dict[str, int]
+    by_camera: dict[str, int]
+    series: list[TimeBucketOut] = Field(
+        description="Série temporelle UTC si `bucket` est précisé (passages avec heure connue)"
+    )
+
+
+class IncidentOut(BaseModel):
+    id: int
+    job_id: uuid.UUID
+    camera_id: str
+    rule_type: Literal["wrong_way", "congestion", "heavy_vehicle_surge", "camera_silence"]
+    severity: Literal["low", "medium", "high"]
+    video_time_s: float
+    occurred_at: datetime | None
+    summary: str
+    details: dict[str, Any]
+    frame_path: str | None
+    vlm_status: Literal["not_requested", "pending", "done", "failed"]
+    vlm_summary: str | None
+    created_at: datetime
+
+
+class IncidentPageOut(BaseModel):
+    items: list[IncidentOut]
+    total: int = Field(description="Nombre d'incidents correspondant aux filtres")
+    limit: int
+    offset: int
+    excluded_without_time: int = Field(
+        description="Incidents exclus par le filtre de période faute d'heure réelle connue"
+    )
+
+
+class AgentAskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=1000, description="Question en langage naturel")
+    camera_id: str | None = Field(default=None, description="Filtrer sur une caméra précise")
+    start: datetime | None = Field(default=None, description="Début inclus, avec fuseau")
+    end: datetime | None = Field(default=None, description="Fin exclue, avec fuseau")
+    top_k_law: int = Field(default=3, ge=1, le=10, description="Nombre d'articles juridiques RAG")
+
+
+class LawSourceOut(BaseModel):
+    code_ref: str
+    article: str
+    title: str
+    category: str
+    content: str
+    similarity: float
+
+
+class AgentAskOut(BaseModel):
+    answer: str
+    intent: Literal["stats", "incidents", "law", "mixed"]
+    provider: str = Field(description="« local » sans LLM externe, ou nom du modèle configuré")
+    sql_used: str | None
+    data: dict[str, Any]
+    law_sources: list[LawSourceOut]

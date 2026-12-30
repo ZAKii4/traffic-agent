@@ -46,3 +46,19 @@
 - [ ] Comptage de la démo dans le conteneur : les 10 lignes et « Total : 10 franchissements »
 - [ ] Swagger servi par le conteneur, avec `/ready` dans la section « supervision »
 - [ ] CI : jobs `quality` et `docker` verts
+
+## Étape F : interface web moderne (HTML/CSS/JS)
+- [ ] Écran de connexion centré avec indicateur `/ready` (« Serveur opérationnel »)
+- [ ] Tableau de bord : cartes KPI, graphique Donut par type de véhicule, flux par axe et export CSV
+- [ ] Vue « Analyser » : comptage sur photo avec boîtes Canvas + envoi vidéo avec barre de progression en direct
+- [ ] Vue « Caméras » : tracé des lignes à la souris sur l'image de référence et bloc YAML généré
+
+## Étape I-1 : moteur de règles & incidents
+- [ ] Migration Alembic `0002` appliquée (`incidents` dans `\dt`) et test d'alignement modèles/migrations vert
+- [ ] Swagger : routes `GET /api/v1/incidents` et `GET /api/v1/incidents/{id}`
+- [ ] Onglet « Alertes & Incidents » dans Streamlit : KPIs par sévérité, tableau filtrable et inspection JSON d'un incident
+
+## Étape H : agent IA (RAG pgvector + SQL lecture seule)
+- [ ] Sortie de `uv run traffic-agent ingest-law` et `\dt` montrant `law_chunks` (extension `vector` active)
+- [ ] Swagger : `POST /api/v1/agent/ask` avec réponse sourcée (chiffres + articles Loi 52-05 / 09-08)
+- [ ] Onglet « Assistant IA » dans Streamlit : question mixte trafic + contre-sens + références réglementaires dépliées

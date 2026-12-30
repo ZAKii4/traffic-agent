@@ -1,6 +1,7 @@
 # Application complète : `make up` (ou `docker compose up -d --build`), puis
-# http://127.0.0.1:8000/docs. Prérequis : `.env` (voir .env.example) et `make models`.
-# Seule l'API est exposée, et seulement sur la machine locale ; PostgreSQL et Redis restent
+# http://127.0.0.1:8000 (interface web) et http://127.0.0.1:8000/docs (API Swagger).
+# Prérequis : `.env` (voir .env.example) et `make models`.
+# Seule l'application web/API est exposée localement ; PostgreSQL et Redis restent
 # sur le réseau interne de Compose.
 name: traffic-agent
 

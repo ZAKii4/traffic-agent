@@ -1,11 +1,14 @@
 """Chargement et validation de la configuration des caméras (configs/cameras.yaml)."""
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
 
 from traffic_agent.vision.counter import Line
+
+Direction = Literal["in", "out"]
 
 
 class LineConfig(BaseModel):
@@ -16,6 +19,7 @@ class LineConfig(BaseModel):
     y1: float = Field(ge=0, le=1)
     x2: float = Field(ge=0, le=1)
     y2: float = Field(ge=0, le=1)
+    expected_direction: Direction | None = None
 
     @model_validator(mode="after")
     def non_degeneree(self) -> "LineConfig":
@@ -27,12 +31,23 @@ class LineConfig(BaseModel):
         return Line(self.x1 * width, self.y1 * height, self.x2 * width, self.y2 * height)
 
 
+class RulesConfig(BaseModel):
+    """Seuils métier facultatifs par caméra pour la détection d'incidents (étape I)."""
+
+    congestion_window_s: float = Field(default=60.0, gt=0)
+    congestion_threshold: int | None = Field(default=None, ge=1)
+    heavy_vehicle_classes: list[str] = Field(default_factory=lambda: ["truck", "bus"])
+    heavy_vehicle_threshold: int | None = Field(default=None, ge=1)
+    silence_min_duration_s: float | None = Field(default=None, gt=0)
+
+
 class CameraConfig(BaseModel):
     id: str
     description: str = ""
     stride: int = Field(default=1, ge=1)
     classes: list[int] = Field(default_factory=lambda: [1, 2, 3, 5, 7])
     lines: list[LineConfig] = Field(min_length=1)
+    rules: RulesConfig = Field(default_factory=RulesConfig)
 
     @model_validator(mode="after")
     def identifiants_uniques(self) -> "CameraConfig":

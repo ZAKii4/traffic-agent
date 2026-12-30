@@ -6,6 +6,7 @@ la CLI et l'API produisent les mêmes passages pour la même vidéo.
 
 import math
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from traffic_agent.config import CameraConfig
-from traffic_agent.storage.models import CrossingEvent, Job
+from traffic_agent.rules import evaluate_rules
+from traffic_agent.storage.models import CrossingEvent, Incident, Job
 from traffic_agent.vision.detector import DetectorLike
 from traffic_agent.vision.pipeline import count_video
 
@@ -42,6 +44,20 @@ class LineTotal:
 class JobSummary:
     job: Job
     totals: list[LineTotal]
+
+
+@dataclass(frozen=True)
+class JobFilters:
+    camera_id: str | None = None
+    status: str | None = None
+    limit: int = 50
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class JobPage:
+    items: list[JobSummary]
+    total: int
 
 
 def create_job(
@@ -162,6 +178,9 @@ def _run(
         processed = n
         save_progress(n)
 
+    raw_events = list(count_video(str(video_path), camera, detector, on_frame=on_frame))
+    video_duration_s = info.total_frames / info.fps if info.total_frames and info.fps else None
+    detected_incidents = evaluate_rules(raw_events, camera, video_duration_s=video_duration_s)
     events = [
         CrossingEvent(
             line_id=event.line_id,
@@ -171,18 +190,31 @@ def _run(
             video_time_s=event.video_time_s,
             occurred_at=occurred_at(recorded_at, event.video_time_s),
         )
-        for event in count_video(str(video_path), camera, detector, on_frame=on_frame)
+        for event in raw_events
+    ]
+    incidents = [
+        Incident(
+            camera_id=camera.id,
+            rule_type=inc.rule_type,
+            severity=inc.severity,
+            video_time_s=inc.video_time_s,
+            occurred_at=occurred_at(recorded_at, inc.video_time_s),
+            summary=inc.summary,
+            details=inc.details,
+        )
+        for inc in detected_incidents
     ]
     with session_factory() as session:
         job = session.get(Job, job_id)
         if job is None:
             raise LookupError(f"Job {job_id} introuvable")
         job.events.extend(events)
+        job.incidents.extend(incidents)
         job.frames_processed = processed
         job.status = "done"
         job.finished_at = datetime.now(UTC)
         session.commit()
-    log.info("job_termine", job_id=str(job_id), events=len(events))
+    log.info("job_termine", job_id=str(job_id), events=len(events), incidents=len(incidents))
 
 
 def get_job_summary(session: Session, job_id: uuid.UUID) -> JobSummary | None:
@@ -202,3 +234,50 @@ def get_job_summary(session: Session, job_id: uuid.UUID) -> JobSummary | None:
         .order_by(CrossingEvent.line_id, CrossingEvent.direction, CrossingEvent.class_name)
     ).all()
     return JobSummary(job, [LineTotal(*row) for row in rows])
+
+
+def list_jobs(session: Session, filters: JobFilters) -> JobPage:
+    """Liste paginée des jobs (du plus récent au plus ancien), avec leurs totaux agrégés."""
+    query = select(Job)
+    if filters.camera_id is not None:
+        query = query.where(Job.camera_id == filters.camera_id)
+    if filters.status is not None:
+        query = query.where(Job.status == filters.status)
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    jobs = list(
+        session.scalars(
+            query.order_by(Job.created_at.desc(), Job.id.desc())
+            .limit(filters.limit)
+            .offset(filters.offset)
+        ).all()
+    )
+    if not jobs:
+        return JobPage(items=[], total=total)
+    job_ids = [job.id for job in jobs]
+    rows = session.execute(
+        select(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+            func.count(),
+        )
+        .where(CrossingEvent.job_id.in_(job_ids))
+        .group_by(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+        )
+        .order_by(
+            CrossingEvent.job_id,
+            CrossingEvent.line_id,
+            CrossingEvent.direction,
+            CrossingEvent.class_name,
+        )
+    ).all()
+    totals_by_job: dict[uuid.UUID, list[LineTotal]] = defaultdict(list)
+    for job_id, line_id, direction, class_name, count in rows:
+        totals_by_job[job_id].append(LineTotal(line_id, direction, class_name, int(count)))
+    items = [JobSummary(job, totals_by_job.get(job.id, [])) for job in jobs]
+    return JobPage(items=items, total=total)
