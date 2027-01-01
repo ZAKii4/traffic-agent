@@ -147,6 +147,29 @@ Le CPU d'un Mac ne prédit pas la vitesse d'une VM.
   confiance de 0,25 n'a pas forcément le même sens pour les deux modèles, et ce seuil n'a pas été
   étudié. Ce résultat ne se généralise pas sans d'autres vidéos.
 
+## Coût des faux négatifs et des faux positifs (01/01/2027)
+
+- **Objectif :** savoir ce que coûte chaque erreur et quel seuil la réduit (ADR 0009).
+- **Configuration :** YOLO26n, 1280 px, `stride` 1, vidéo de développement `maroc_01` (117 véhicules).
+- **Commande :** `uv run python training/cout_erreurs.py --detections … --video … --camera
+  lissasfa-passerelle --fiche …`, détections enregistrées une fois à partir de 0,05.
+
+| Seuil du suivi | FN | FP | rappel | précision |
+| --- | --- | --- | --- | --- |
+| 0,6 | 17 | 6 | 0,855 | 0,943 |
+| 0,7 (actuel) | 23 | 5 | 0,803 | 0,949 |
+| 0,8 | 31 | 4 | 0,735 | 0,956 |
+
+| Classe (réglages actuels) | VP | FN | FP | rappel | précision |
+| --- | --- | --- | --- | --- | --- |
+| voiture | 79 | 6 | 9 | 0,929 | 0,898 |
+| poids lourd | 6 | 11 | 5 | 0,353 | 0,545 |
+| moto | 0 | 15 | 0 | 0 | non mesuré |
+
+- **Lecture :** le modèle de départ convient aux voitures, pas aux motos ni aux poids lourds de nuit.
+  La moyenne cache ce défaut : il faut toujours donner les scores par classe.
+- **Limite :** une vidéo, une seule personne a compté.
+
 ## Limites
 
 - Les lignes ont été ajustées sur la vidéo qui sert à mesurer l'erreur. Le 10 / 10 est une
