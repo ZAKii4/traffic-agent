@@ -22,31 +22,39 @@ EXPECTED = {"vers_camera": "in", "s_eloigne": "out"}
 TOLERANCE_S = 1.2
 
 
+def match(
+    events: list[dict[str, Any]], passages: list[dict[str, Any]]
+) -> list[tuple[dict[str, Any] | None, dict[str, Any] | None]]:
+    """Paires (passage humain, passage compté) ; None d'un côté = manqué ou compté en trop."""
+    pairs: list[tuple[dict[str, Any] | None, dict[str, Any] | None]] = []
+    for line, lag in LAG.items():
+        truth = [p for p in passages if p["line_id"] == line]
+        found = [e for e in events if e["line_id"] == line and e["direction"] == EXPECTED[line]]
+        gap = np.array(
+            [[abs(float(f["video_time_s"]) - t["time_s"] - lag) for f in found] for t in truth]
+        ).reshape(len(truth), len(found))
+        rows, cols = linear_sum_assignment(np.where(gap <= TOLERANCE_S, gap, 1e3))
+        linked = {i: j for i, j in zip(rows, cols, strict=True) if gap[i, j] <= TOLERANCE_S}
+        pairs += [(t, found[linked[i]] if i in linked else None) for i, t in enumerate(truth)]
+        pairs += [(None, f) for j, f in enumerate(found) if j not in linked.values()]
+    # Triporteur (« autre ») : ni juste ni faux, retiré des deux côtés.
+    return [(t, f) for t, f in pairs if t is None or t["vehicle"] != "autre"]
+
+
 def compare(events: list[dict[str, Any]], passages: list[dict[str, Any]]) -> dict[str, int]:
     """Nombres bruts : comptés, trouvés, bonne classe, manqués, en trop."""
-    total = {"humain": 0, "compte": 0, "trouves": 0, "bonne_classe": 0}
-    for line, lag in LAG.items():
-        truth = [(p["time_s"], p["vehicle"]) for p in passages if p["line_id"] == line]
-        found = [
-            (float(e["video_time_s"]), CLASS_GROUPS[e["class_name"]])
-            for e in events
-            if e["line_id"] == line and e["direction"] == EXPECTED[line]
-        ]
-        gap = np.array([[abs(f[0] - t[0] - lag) for f in found] for t in truth])
-        gap = gap.reshape(len(truth), len(found))
-        rows, cols = linear_sum_assignment(np.where(gap <= TOLERANCE_S, gap, 1e3))
-        pairs = [(i, j) for i, j in zip(rows, cols, strict=True) if gap[i, j] <= TOLERANCE_S]
-        # Triporteur (« autre ») : ni juste ni faux, retiré des deux côtés.
-        others = {i for i, t in enumerate(truth) if t[1] == "autre"}
-        ignored = {j for i, j in pairs if i in others}
-        kept = [(i, j) for i, j in pairs if i not in others]
-        total["humain"] += len(truth) - len(others)
-        total["compte"] += len(found) - len(ignored)
-        total["trouves"] += len(kept)
-        total["bonne_classe"] += sum(truth[i][1] == found[j][1] for i, j in kept)
-    total["manques"] = total["humain"] - total["trouves"]
-    total["en_trop"] = total["compte"] - total["trouves"]
-    return total
+    pairs = match(events, passages)
+    both = [(t, f) for t, f in pairs if t is not None and f is not None]
+    missed = sum(f is None for _, f in pairs)
+    extra = sum(t is None for t, _ in pairs)
+    return {
+        "humain": len(both) + missed,
+        "compte": len(both) + extra,
+        "trouves": len(both),
+        "bonne_classe": sum(t["vehicle"] == CLASS_GROUPS[f["class_name"]] for t, f in both),
+        "manques": missed,
+        "en_trop": extra,
+    }
 
 
 def main() -> None:
